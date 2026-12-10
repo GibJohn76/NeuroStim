@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineLocal Pro - Lecteur Multimédia Local & Flux</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dark: {
+                            900: '#0f172a',
+                            800: '#1e293b',
+                            700: '#334155',
+                            600: '#475569'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- HLS.js pour le support des liens flux .m3u8 (optionnel, fallback natif si hors-ligne) -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+    <!-- FontAwesome pour les icônes -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body.cinema-mode {
+            background-color: #000 !important;
+        }
+        body.cinema-mode header,
+        body.cinema-mode footer,
+        body.cinema-mode #playlist-section,
+        body.cinema-mode #url-bar-section {
+            opacity: 0.1;
+            transition: opacity 0.3s ease;
+        }
+        body.cinema-mode header:hover,
+        body.cinema-mode footer:hover,
+        body.cinema-mode #playlist-section:hover,
+        body.cinema-mode #url-bar-section:hover {
+            opacity: 1;
+        }
+        input[type="range"] {
+            accent-color: #3b82f6;
+        }
+        .hide-cursor {
+            cursor: none !important;
+        }
+
+        /* Suppression totale des contours, bordures et focus rings en plein écran */
+        #player-container:focus,
+        #player-container:focus-visible,
+        #video-player:focus,
+        #video-player:focus-visible,
+        #video-overlay:focus {
+            outline: none !important;
+            box-shadow: none !important;
+        }
+
+        #player-container:fullscreen,
+        #player-container:-webkit-full-screen,
+        #player-container:-moz-full-screen {
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: none !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            outline: none !important;
+            background-color: #000 !important;
+        }
+
+        /* Empêche le navigateur d'intercepter le glissement horizontal sur la zone vidéo */
+        #video-overlay {
+            touch-action: pan-y;
+        }
+        #progress-container {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="bg-dark-900 text-slate-100 min-h-screen flex flex-col font-sans transition-colors duration-300">
+
+    <!-- Overlay Glisser-Déposer global -->
+    <div id="drop-zone-overlay" class="fixed inset-0 bg-blue-950/85 backdrop-blur-sm border-4 border-dashed border-blue-400 z-50 hidden flex-col items-center justify-center pointer-events-none">
+        <i class="fa-solid fa-cloud-arrow-up text-6xl text-blue-400 mb-4 animate-bounce"></i>
+        <p class="text-xl font-bold text-white">Déposez vos fichiers vidéo, audio ou sous-titres ici</p>
+        <p class="text-xs text-blue-200 mt-1">MP4, WebM, MKV, MP3, WAV, OGG, VTT, SRT</p>
+    </div>
+
+    <!-- En-tête -->
+    <header class="bg-dark-800 border-b border-dark-700 p-4 shadow-md flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center space-x-3">
+            <div class="bg-blue-600 text-white p-2 rounded-xl shadow-lg">
+                <i class="fa-solid fa-play text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-wide">CineLocal Pro</h1>
+                <p class="text-xs text-slate-400">Lecteur Vidéo & Audio Local & Flux</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <button id="btn-select-files" class="bg-dark-700 hover:bg-dark-600 text-slate-100 px-3.5 py-2 rounded-lg font-medium shadow transition flex items-center space-x-2 cursor-pointer text-sm">
+                <i class="fa-solid fa-file-circle-plus text-blue-400"></i>
+                <span>Fichiers</span>
+            </button>
+            <input type="file" id="files-input" accept="video/*,audio/*,.mp4,.mkv,.webm,.avi,.mov,.mp3,.wav,.ogg,.flac,.m4a,.vtt,.srt" multiple class="hidden">
+
+            <button id="btn-select-folder" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg font-medium shadow transition flex items-center space-x-2 cursor-pointer text-sm">
+                <i class="fa-solid fa-folder-open"></i>
+                <span>Ouvrir un dossier</span>
+            </button>
+            <input type="file" id="folder-input" webkitdirectory directory multiple class="hidden">
+
+            <button id="btn-cinema" class="bg-dark-700 hover:bg-dark-600 text-slate-200 px-3 py-2 rounded-lg transition cursor-pointer" title="Mode Cinéma (C)">
+                <i class="fa-solid fa-film"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Barre d'import de lien URL -->
+    <section id="url-bar-section" class="max-w-7xl w-full mx-auto px-4 md:px-6 pt-4">
+        <form id="url-form" class="bg-dark-800 border border-dark-700 rounded-xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shadow">
+            <div class="flex items-center flex-1 bg-dark-900 border border-dark-700 rounded-lg px-3 py-1.5 focus-within:border-blue-500">
+                <i class="fa-solid fa-link text-slate-400 text-xs mr-2.5"></i>
+                <input type="url" id="media-url-input" placeholder="Coller un lien vidéo/audio direct ou flux (.mp4, .mp3, .webm, .m3u8...)" class="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none">
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" data-action="play" class="flex-1 sm:flex-initial bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition cursor-pointer flex items-center justify-center space-x-1.5">
+                    <i class="fa-solid fa-play"></i>
+                    <span>Lire le lien</span>
+                </button>
+                <button type="button" id="btn-add-url-queue" class="flex-1 sm:flex-initial bg-dark-700 hover:bg-dark-600 text-slate-200 text-xs font-medium px-3 py-2 rounded-lg transition cursor-pointer flex items-center justify-center space-x-1.5" title="Ajouter à la playlist">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Playlist</span>
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Corps principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Section Lecteur -->
+        <div class="lg:col-span-2 flex flex-col space-y-4">
+            
+            <div id="player-container" tabindex="-1" class="relative bg-black rounded-2xl overflow-hidden shadow-2xl aspect-video flex items-center justify-center border border-dark-700 select-none">
+                
+                <div id="no-media-placeholder" class="text-center p-8 z-20">
+                    <i class="fa-solid fa-clapperboard text-5xl text-slate-600 mb-4"></i>
+                    <p class="text-slate-400 font-medium">Aucun média chargé.</p>
+                    <p class="text-xs text-slate-500 mt-1">Ouvrez un dossier, sélectionnez des fichiers, glissez-déposez ou collez un lien URL.</p>
+                </div>
+
+                <!-- Visuel spécifique pour l'Audio -->
+                <div id="audio-visualizer" class="absolute inset-0 hidden flex flex-col items-center justify-center space-y-4 p-8 bg-gradient-to-br from-dark-800 to-dark-900 z-10 pointer-events-none">
+                    <div class="w-28 h-28 bg-blue-600/20 border border-blue-500/40 rounded-full flex items-center justify-center shadow-2xl animate-pulse">
+                        <i class="fa-solid fa-music text-5xl text-blue-400"></i>
+                    </div>
+                    <div class="text-center">
+                        <h3 id="audio-title" class="text-base font-bold text-slate-100 truncate max-w-md">Nom du morceau.mp3</h3>
+                        <p class="text-xs text-slate-400 mt-1">Lecture Audio en cours</p>
+                    </div>
+                </div>
+
+                <!-- Indicateur visuel pour la navigation tactile au doigt sur la vidéo -->
+                <div id="touch-seek-indicator" class="hidden absolute z-30 bg-black/80 backdrop-blur-md border border-white/15 text-white px-4 py-2.5 rounded-2xl shadow-2xl flex flex-col items-center pointer-events-none">
+                    <div class="flex items-center space-x-2 text-base font-bold text-blue-400">
+                        <i id="touch-seek-icon" class="fa-solid fa-forward"></i>
+                        <span id="touch-seek-delta">+00s</span>
+                    </div>
+                    <span id="touch-seek-target" class="text-xs font-mono text-slate-300 mt-0.5">00:00 / 00:00</span>
+                </div>
+
+                <video id="video-player" class="w-full h-full object-contain absolute inset-0 z-0" playsinline crossorigin="anonymous">
+                    <track id="video-track" kind="subtitles" srclang="fr" label="Français" default>
+                </video>
+
+                <div id="video-overlay" class="absolute inset-0 z-10 hidden cursor-pointer"></div>
+
+                <!-- Barre de contrôles -->
+                <div id="video-controls" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3 sm:p-4 flex flex-col space-y-2 transition-opacity duration-300 opacity-100 z-30">
+                    
+                    <!-- Barre de progression tactile + souris -->
+                    <div class="flex items-center space-x-2 group/progress relative py-1">
+                        <div id="progress-container" class="w-full h-2 group-hover/progress:h-2.5 transition-all bg-slate-700/70 rounded-full cursor-pointer relative">
+                            <div id="buffer-bar" class="absolute top-0 left-0 bottom-0 bg-slate-500/40 w-0 rounded-full pointer-events-none"></div>
+                            <div id="progress-bar" class="absolute top-0 left-0 bottom-0 bg-blue-500 w-0 rounded-full pointer-events-none">
+                                <div class="w-3.5 h-3.5 bg-white rounded-full shadow-md absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 scale-90 group-hover/progress:scale-110 transition-transform"></div>
+                            </div>
+                        </div>
+                        <span id="time-tooltip" class="absolute -top-8 -translate-x-1/2 bg-black/90 border border-slate-700 text-white text-xs font-mono px-2 py-0.5 rounded shadow hidden pointer-events-none">00:00</span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        
+                        <div class="flex items-center space-x-3 sm:space-x-4">
+                            <button id="btn-prev" class="text-slate-300 hover:text-white transition cursor-pointer" title="Média précédent (P)">
+                                <i class="fa-solid fa-backward-step"></i>
+                            </button>
+                            <button id="btn-play-pause" class="text-white hover:text-blue-400 text-lg transition cursor-pointer" title="Lecture / Pause (Espace)">
+                                <i class="fa-solid fa-play" id="icon-play-pause"></i>
+                            </button>
+                            <button id="btn-next" class="text-slate-300 hover:text-white transition cursor-pointer" title="Média suivant (N)">
+                                <i class="fa-solid fa-forward-step"></i>
+                            </button>
+                            <button id="btn-restart" class="text-slate-300 hover:text-white transition cursor-pointer hidden sm:inline-block" title="Recommencer à 00:00">
+                                <i class="fa-solid fa-rotate-left"></i>
+                            </button>
+                            <div class="flex items-center space-x-2 group/volume">
+                                <button id="btn-mute" class="text-slate-300 hover:text-white transition cursor-pointer" title="Muet (M)">
+                                    <i class="fa-solid fa-volume-high" id="icon-volume"></i>
+                                </button>
+                                <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="1" class="w-14 sm:w-16 h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+                            </div>
+                            <div class="text-xs text-slate-300 font-mono">
+                                <span id="current-time">00:00</span> / <span id="duration">00:00</span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center space-x-2.5 sm:space-x-3">
+                            <button id="btn-shuffle" class="text-slate-400 hover:text-white transition cursor-pointer" title="Lecture aléatoire">
+                                <i class="fa-solid fa-shuffle"></i>
+                            </button>
+
+                            <button id="btn-loop" class="text-slate-400 hover:text-white transition cursor-pointer relative" title="Mode répétition : Désactivé">
+                                <i class="fa-solid fa-repeat" id="icon-loop"></i>
+                                <span id="loop-one-badge" class="hidden absolute -top-1.5 -right-1.5 text-[9px] font-bold bg-blue-500 text-white rounded-full w-3.5 h-3.5 flex items-center justify-center">1</span>
+                            </button>
+
+                            <div class="relative" id="filters-wrapper">
+                                <button id="btn-filters-toggle" class="text-slate-300 hover:text-white transition cursor-pointer" title="Filtres & Effets">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                </button>
+                                <div id="filters-menu" class="absolute bottom-full right-0 mb-2 w-48 bg-dark-800 border border-dark-700 rounded-xl p-3 shadow-xl hidden flex flex-col space-y-2 z-40">
+                                    <span class="text-xs font-semibold text-slate-400">Luminosité</span>
+                                    <input type="range" id="filter-brightness" min="0.5" max="1.5" step="0.1" value="1">
+                                    <span class="text-xs font-semibold text-slate-400">Contraste</span>
+                                    <input type="range" id="filter-contrast" min="0.5" max="1.5" step="0.1" value="1">
+                                    <button id="btn-reset-filters" class="text-xs text-blue-400 hover:underline mt-1 cursor-pointer">Réinitialiser</button>
+                                </div>
+                            </div>
+
+                            <div class="relative" id="speed-wrapper">
+                                <button id="btn-speed" class="bg-dark-700/80 hover:bg-dark-600 px-2 py-1 rounded text-xs font-semibold text-slate-200 transition cursor-pointer">
+                                    1.0x
+                                </button>
+                                <div id="speed-menu" class="absolute bottom-full right-0 mb-2 w-28 bg-dark-800 border border-dark-700 rounded-xl shadow-xl hidden flex flex-col py-1 z-40">
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="0.25">0.25x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="0.5">0.5x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="0.75">0.75x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="1.0">1.0x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="1.25">1.25x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="1.5">1.5x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="1.75">1.75x</button>
+                                    <button class="speed-option px-3 py-1 text-left text-xs hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-speed="2.0">2.0x</button>
+                                </div>
+                            </div>
+
+                            <div class="relative" id="subtitles-wrapper">
+                                <button id="btn-subtitles" class="text-slate-300 hover:text-white transition cursor-pointer" title="Sous-titres">
+                                    <i class="fa-solid fa-closed-captioning"></i>
+                                </button>
+                                <div id="subtitles-menu" class="absolute bottom-full right-0 mb-2 w-48 bg-dark-800 border border-dark-700 rounded-xl p-2 shadow-xl hidden flex flex-col space-y-1 z-40 text-xs">
+                                    <span class="font-semibold text-slate-400 px-2 py-1">Sous-titres</span>
+                                    <button class="sub-option text-left px-2 py-1 rounded hover:bg-blue-600/30 text-slate-200 cursor-pointer" data-sub="off">Désactivés</button>
+                                    <div id="dynamic-subtitles-list"></div>
+                                    <label class="block mt-1 pt-1 border-t border-dark-700 text-blue-400 hover:underline cursor-pointer text-center">
+                                        Ajouter un .vtt/.srt
+                                        <input type="file" id="external-sub-input" accept=".vtt,.srt" class="hidden">
+                                    </label>
+                                </div>
+                            </div>
+
+                            <button id="btn-screenshot" class="text-slate-300 hover:text-white transition cursor-pointer" title="Capture d'écran">
+                                <i class="fa-solid fa-camera"></i>
+                            </button>
+
+                            <button id="btn-pip" class="text-slate-300 hover:text-white transition cursor-pointer" title="Picture-in-Picture">
+                                <i class="fa-solid fa-clone"></i>
+                            </button>
+
+                            <button id="btn-fullscreen" class="text-slate-300 hover:text-white transition cursor-pointer" title="Plein Écran (F)">
+                                <i class="fa-solid fa-expand" id="icon-fullscreen"></i>
+                            </button>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <div id="video-info-card" class="bg-dark-800 border border-dark-700 p-4 rounded-xl flex justify-between items-center gap-3 hidden">
+                <div class="overflow-hidden">
+                    <h2 id="current-video-title" class="font-bold text-base text-slate-100 truncate">Nom du fichier</h2>
+                    <p id="current-video-status" class="text-xs text-slate-400">Prêt à la lecture</p>
+                </div>
+                <span id="current-media-badge" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-dark-700 text-blue-400 flex-shrink-0">LOCAL</span>
+            </div>
+
+        </div>
+
+        <!-- Section Playlist -->
+        <div id="playlist-section" class="bg-dark-800 border border-dark-700 rounded-2xl p-4 flex flex-col h-[600px] shadow-lg">
+            <div class="flex justify-between items-center mb-3">
+                <h3 class="font-bold text-md flex items-center space-x-2">
+                    <i class="fa-solid fa-list text-blue-500"></i>
+                    <span>Playlist</span>
+                </h3>
+                <div class="flex items-center space-x-2">
+                    <span id="video-count" class="bg-dark-700 text-slate-300 text-xs px-2 py-0.5 rounded-full font-mono">0 média</span>
+                    <button id="btn-clear-playlist" class="text-slate-400 hover:text-red-400 text-xs transition cursor-pointer hidden" title="Vider la playlist">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="relative mb-3">
+                <i class="fa-solid fa-search absolute left-3 top-3 text-slate-400 text-xs"></i>
+                <input type="text" id="search-playlist" placeholder="Filtrer les médias..." class="w-full bg-dark-900 border border-dark-700 rounded-lg pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div id="playlist-container" class="flex-1 overflow-y-auto space-y-2 pr-1">
+                <div class="text-center py-12 text-slate-500 text-xs">
+                    Aucun média chargé
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // --- RÉFÉRENCES DOM ---
+        const btnSelectFolder = document.getElementById('btn-select-folder');
+        const folderInput = document.getElementById('folder-input');
+        const btnSelectFiles = document.getElementById('btn-select-files');
+        const filesInput = document.getElementById('files-input');
+        const dropZoneOverlay = document.getElementById('drop-zone-overlay');
+
+        const urlForm = document.getElementById('url-form');
+        const mediaUrlInput = document.getElementById('media-url-input');
+        const btnAddUrlQueue = document.getElementById('btn-add-url-queue');
+
+        const videoPlayer = document.getElementById('video-player');
+        const audioVisualizer = document.getElementById('audio-visualizer');
+        const audioTitle = document.getElementById('audio-title');
+        const noMediaPlaceholder = document.getElementById('no-media-placeholder');
+        const videoControls = document.getElementById('video-controls');
+        const playerContainer = document.getElementById('player-container');
+        const videoOverlay = document.getElementById('video-overlay');
+        const playlistContainer = document.getElementById('playlist-container');
+        const videoCount = document.getElementById('video-count');
+        const btnClearPlaylist = document.getElementById('btn-clear-playlist');
+        const currentVideoTitle = document.getElementById('current-video-title');
+        const currentVideoStatus = document.getElementById('current-video-status');
+        const currentMediaBadge = document.getElementById('current-media-badge');
+        const videoInfoCard = document.getElementById('video-info-card');
+        const searchPlaylist = document.getElementById('search-playlist');
+
+        const btnPlayPause = document.getElementById('btn-play-pause');
+        const iconPlayPause = document.getElementById('icon-play-pause');
+        const btnPrev = document.getElementById('btn-prev');
+        const btnNext = document.getElementById('btn-next');
+        const btnRestart = document.getElementById('btn-restart');
+        const btnMute = document.getElementById('btn-mute');
+        const iconVolume = document.getElementById('icon-volume');
+        const volumeSlider = document.getElementById('volume-slider');
+        const progressBar = document.getElementById('progress-bar');
+        const progressContainer = document.getElementById('progress-container');
+        const bufferBar = document.getElementById('buffer-bar');
+        const timeTooltip = document.getElementById('time-tooltip');
+        const currentTimeEl = document.getElementById('current-time');
+        const durationEl = document.getElementById('duration');
+        const btnFullscreen = document.getElementById('btn-fullscreen');
+        const iconFullscreen = document.getElementById('icon-fullscreen');
+        const btnCinema = document.getElementById('btn-cinema');
+        const btnPip = document.getElementById('btn-pip');
+        const btnScreenshot = document.getElementById('btn-screenshot');
+        const btnShuffle = document.getElementById('btn-shuffle');
+        const btnLoop = document.getElementById('btn-loop');
+        const iconLoop = document.getElementById('icon-loop');
+        const loopOneBadge = document.getElementById('loop-one-badge');
+
+        const touchSeekIndicator = document.getElementById('touch-seek-indicator');
+        const touchSeekIcon = document.getElementById('touch-seek-icon');
+        const touchSeekDelta = document.getElementById('touch-seek-delta');
+        const touchSeekTarget = document.getElementById('touch-seek-target');
+
+        const btnSpeed = document.getElementById('btn-speed');
+        const speedMenu = document.getElementById('speed-menu');
+        const speedOptions = document.querySelectorAll('.speed-option');
+
+        const btnSubtitles = document.getElementById('btn-subtitles');
+        const subtitlesMenu = document.getElementById('subtitles-menu');
+        const videoTrack = document.getElementById('video-track');
+        const externalSubInput = document.getElementById('external-sub-input');
+        const dynamicSubtitlesList = document.getElementById('dynamic-subtitles-list');
+
+        const btnFiltersToggle = document.getElementById('btn-filters-toggle');
+        const filtersMenu = document.getElementById('filters-menu');
+        const filterBrightness = document.getElementById('filter-brightness');
+        const filterContrast = document.getElementById('filter-contrast');
+        const btnResetFilters = document.getElementById('btn-reset-filters');
+
+        // --- ÉTAT DU LECTEUR ---
+        let playlist = [];
+        let currentIndex = -1;
+        let controlsTimeout = null;
+        let hlsInstance = null;
+        let isShuffle = false;
+        let loopMode = 'none'; // 'none' | 'all' | 'one'
+        let isScrubbingProgress = false;
+        let suppressOverlayClick = false;
+
+        const VIDEO_EXTS = ['.mp4', '.webm', '.mkv', '.mov', '.avi', '.m4v', '.ogv'];
+        const AUDIO_EXTS = ['.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus'];
+        const SUB_EXTS = ['.vtt', '.srt'];
+
+        // --- UTILITAIRES ---
+        function formatTime(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+            const hrs = Math.floor(seconds / 3600);
+            const mins = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            if (hrs > 0) {
+                return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            }
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function getExtension(filename) {
+            const clean = filename.split('?')[0].split('#')[0].toLowerCase();
+            const dotIdx = clean.lastIndexOf('.');
+            return dotIdx !== -1 ? clean.substring(dotIdx) : '';
+        }
+
+        function getBaseName(filename) {
+            const dotIdx = filename.lastIndexOf('.');
+            return dotIdx !== -1 ? filename.substring(0, dotIdx) : filename;
+        }
+
+        // Convertit un fichier .srt en Blob URL WebVTT (.vtt) compatible <track>
+        async function createSubtitleBlobUrl(file) {
+            const ext = getExtension(file.name);
+            if (ext === '.vtt') {
+                return URL.createObjectURL(file);
+            }
+            const rawText = await file.text();
+            const vttText = 'WEBVTT\n\n' + rawText
+                .replace(/\r\n/g, '\n')
+                .replace(/\r/g, '\n')
+                .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+            const vttBlob = new Blob([vttText], { type: 'text/vtt' });
+            return URL.createObjectURL(vttBlob);
+        }
+
+        function revokePlaylistUrls(items) {
+            items.forEach(item => {
+                if (item.isBlob && item.url) {
+                    URL.revokeObjectURL(item.url);
+                }
+                if (Array.isArray(item.subtitles)) {
+                    item.subtitles.forEach(sub => {
+                        if (sub.url && sub.url.startsWith('blob:')) {
+                            URL.revokeObjectURL(sub.url);
+                        }
+                    });
+                }
+            });
+        }
+
+        function saveProgressSafely(key, timeValue) {
+            try {
+                localStorage.setItem(key, String(timeValue));
+            } catch (e) {
+                // Nettoie les anciennes entrées progress_ si quota atteint
+                const keys = Object.keys(localStorage).filter(k => k.startsWith('progress_'));
+                keys.slice(0, Math.ceil(keys.length / 2)).forEach(k => localStorage.removeItem(k));
+            }
+        }
+
+        // --- GESTION DE L'INACTIVITÉ DE LA SOURIS / TACTILE ---
+        function showControls() {
+            videoControls.classList.remove('opacity-0', 'pointer-events-none');
+            videoControls.classList.add('opacity-100');
+            playerContainer.classList.remove('hide-cursor');
+            
+            clearTimeout(controlsTimeout);
+            
+            if (!videoPlayer.paused && !isScrubbingProgress) {
+                controlsTimeout = setTimeout(() => {
+                    const isMenuOpen = !speedMenu.classList.contains('hidden') || 
+                                       !subtitlesMenu.classList.contains('hidden') || 
+                                       !filtersMenu.classList.contains('hidden');
+                    if (!isMenuOpen) {
+                        videoControls.classList.remove('opacity-100');
+                        videoControls.classList.add('opacity-0', 'pointer-events-none');
+                        playerContainer.classList.add('hide-cursor');
+                    }
+                }, 2500);
+            }
+        }
+
+        playerContainer.addEventListener('mousemove', showControls);
+        videoControls.addEventListener('mousemove', (e) => {
+            e.stopPropagation();
+            showControls();
+        });
+
+        playerContainer.addEventListener('mouseleave', () => {
+            if (!videoPlayer.paused && !isScrubbingProgress) {
+                videoControls.classList.remove('opacity-100');
+                videoControls.classList.add('opacity-0', 'pointer-events-none');
+                playerContainer.classList.add('hide-cursor');
+            }
+        });
+
+        // --- IMPORTATION FICHIERS, DOSSIERS, GLISSER-DÉPOSER & LIENS ---
+        btnSelectFolder.addEventListener('click', () => folderInput.click());
+        btnSelectFiles.addEventListener('click', () => filesInput.click());
+
+        folderInput.addEventListener('change', async (e) => {
+            await importLocalFiles(Array.from(e.target.files), true);
+            folderInput.value = '';
+        });
+
+        filesInput.addEventListener('change', async (e) => {
+            await importLocalFiles(Array.from(e.target.files), playlist.length === 0);
+            filesInput.value = '';
+        });
+
+        async function importLocalFiles(files, replacePlaylist = false) {
+            if (!files || files.length === 0) return;
+
+            const mediaFiles = files.filter(f => {
+                const ext = getExtension(f.name);
+                return VIDEO_EXTS.includes(ext) || AUDIO_EXTS.includes(ext);
+            });
+
+            const subFiles = files.filter(f => SUB_EXTS.includes(getExtension(f.name)));
+
+            // Si l'utilisateur dépose uniquement un sous-titre alors qu'une vidéo est ouverte
+            if (mediaFiles.length === 0 && subFiles.length > 0 && currentIndex !== -1 && playlist[currentIndex].type === 'video') {
+                const subUrl = await createSubtitleBlobUrl(subFiles[0]);
+                attachSubtitleOption(subFiles[0].name, subUrl, true);
+                currentVideoStatus.textContent = `Sous-titre chargé : ${subFiles[0].name}`;
+                return;
+            }
+
+            if (mediaFiles.length === 0) {
+                alert("Aucun fichier vidéo ou audio compatible trouvé.");
+                return;
+            }
+
+            // Tri naturel par nom de fichier
+            mediaFiles.sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+
+            const newItems = [];
+            for (const file of mediaFiles) {
+                const ext = getExtension(file.name);
+                const isAudio = AUDIO_EXTS.includes(ext);
+                const nameWithoutExt = getBaseName(file.name);
+
+                const matchedRawSubs = isAudio ? [] : subFiles.filter(sub =>
+                    getBaseName(sub.name).toLowerCase() === nameWithoutExt.toLowerCase()
+                );
+
+                const matchedSubs = [];
+                for (const sub of matchedRawSubs) {
+                    const subUrl = await createSubtitleBlobUrl(sub);
+                    matchedSubs.push({ name: sub.name, url: subUrl });
+                }
+
+                newItems.push({
+                    name: file.name,
+                    nameWithoutExt: nameWithoutExt,
+                    url: URL.createObjectURL(file),
+                    isBlob: true,
+                    sourceType: 'LOCAL',
+                    type: isAudio ? 'audio' : 'video',
+                    subtitles: matchedSubs
+                });
+            }
+
+            if (replacePlaylist) {
+                revokePlaylistUrls(playlist);
+                playlist = newItems;
+                renderPlaylist(searchPlaylist.value);
+                loadMedia(0);
+            } else {
+                const startIndex = playlist.length;
+                playlist.push(...newItems);
+                renderPlaylist(searchPlaylist.value);
+                if (currentIndex === -1) {
+                    loadMedia(startIndex);
+                }
+            }
+        }
+
+        // Glisser-déposer sur toute la fenêtre
+        let dragCounter = 0;
+        window.addEventListener('dragenter', (e) => {
+            if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                e.preventDefault();
+                dragCounter++;
+                dropZoneOverlay.classList.remove('hidden');
+                dropZoneOverlay.classList.add('flex');
+            }
+        });
+        window.addEventListener('dragleave', (e) => {
+            if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                dragCounter--;
+                if (dragCounter <= 0) {
+                    dragCounter = 0;
+                    dropZoneOverlay.classList.add('hidden');
+                    dropZoneOverlay.classList.remove('flex');
+                }
+            }
+        });
+        window.addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+        window.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            dragCounter = 0;
+            dropZoneOverlay.classList.add('hidden');
+            dropZoneOverlay.classList.remove('flex');
+            if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+                await importLocalFiles(Array.from(e.dataTransfer.files), playlist.length === 0);
+            }
+        });
+
+        // Ajout et lecture de liens URL
+        function buildUrlItem(rawUrl) {
+            let parsed;
+            try {
+                parsed = new URL(rawUrl.trim());
+            } catch {
+                alert("Veuillez saisir une URL valide (commençant par http:// ou https://).");
+                return null;
+            }
+            if (!['http:', 'https:'].includes(parsed.protocol)) {
+                alert("Seuls les liens HTTP et HTTPS sont pris en charge.");
+                return null;
+            }
+
+            const pathSegment = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() || parsed.hostname);
+            const ext = getExtension(pathSegment);
+            const isAudio = AUDIO_EXTS.includes(ext);
+            const isHls = ext === '.m3u8';
+
+            return {
+                name: pathSegment || rawUrl,
+                nameWithoutExt: getBaseName(pathSegment) || 'flux_media',
+                url: parsed.href,
+                isBlob: false,
+                isHls: isHls,
+                sourceType: isHls ? 'FLUX HLS' : 'LIEN WEB',
+                type: isAudio ? 'audio' : 'video',
+                subtitles: []
+            };
+        }
+
+        urlForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const item = buildUrlItem(mediaUrlInput.value);
+            if (!item) return;
+            playlist.push(item);
+            mediaUrlInput.value = '';
+            renderPlaylist(searchPlaylist.value);
+            loadMedia(playlist.length - 1);
+        });
+
+        btnAddUrlQueue.addEventListener('click', () => {
+            const item = buildUrlItem(mediaUrlInput.value);
+            if (!item) return;
+            playlist.push(item);
+            mediaUrlInput.value = '';
+            renderPlaylist(searchPlaylist.value);
+            if (currentIndex === -1) {
+                loadMedia(0);
+            }
+        });
+
+        btnClearPlaylist.addEventListener('click', () => {
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+            videoPlayer.pause();
+            videoPlayer.removeAttribute('src');
+            videoPlayer.load();
+            revokePlaylistUrls(playlist);
+            playlist = [];
+            currentIndex = -1;
+            noMediaPlaceholder.classList.remove('hidden');
+            audioVisualizer.classList.add('hidden');
+            videoOverlay.classList.add('hidden');
+            videoInfoCard.classList.add('hidden');
+            progressBar.style.width = '0%';
+            bufferBar.style.width = '0%';
+            currentTimeEl.textContent = '00:00';
+            durationEl.textContent = '00:00';
+            renderPlaylist();
+        });
+
+        // --- RENDU DE LA PLAYLIST (SÉCURISÉ SANS INJECTION HTML) ---
+        function renderPlaylist(filter = '') {
+            playlistContainer.innerHTML = '';
+            const filtered = playlist.filter(item => item.name.toLowerCase().includes(filter.toLowerCase()));
+            
+            videoCount.textContent = `${filtered.length} média${filtered.length > 1 ? 's' : ''}`;
+            btnClearPlaylist.classList.toggle('hidden', playlist.length === 0);
+
+            if (filtered.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'text-center py-8 text-slate-500 text-xs';
+                empty.textContent = playlist.length === 0 ? 'Aucun média chargé' : 'Aucun média trouvé';
+                playlistContainer.appendChild(empty);
+                return;
+            }
+
+            filtered.forEach((item) => {
+                const originalIndex = playlist.indexOf(item);
+                const isCurrent = originalIndex === currentIndex;
+                const isAudio = item.type === 'audio';
+
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl cursor-pointer transition flex items-center justify-between border ${isCurrent ? 'bg-blue-600/20 border-blue-500' : 'bg-dark-900 border-dark-700 hover:bg-dark-700'}`;
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center space-x-3 overflow-hidden';
+
+                const iconWrap = document.createElement('div');
+                iconWrap.className = 'bg-dark-700 text-blue-400 p-2 rounded-lg flex-shrink-0';
+                const icon = document.createElement('i');
+                icon.className = `fa-solid ${isAudio ? 'fa-music' : (item.isBlob ? 'fa-file-video' : 'fa-globe')}`;
+                iconWrap.appendChild(icon);
+
+                const meta = document.createElement('div');
+                meta.className = 'overflow-hidden';
+
+                const titleEl = document.createElement('h4');
+                titleEl.className = 'text-xs font-semibold text-slate-200 truncate';
+                titleEl.textContent = item.name;
+
+                const subEl = document.createElement('p');
+                subEl.className = 'text-[10px] text-slate-400';
+                if (isAudio) {
+                    subEl.textContent = item.isBlob ? 'Audio local' : 'Audio distant';
+                } else if (!item.isBlob) {
+                    subEl.textContent = item.sourceType;
+                } else {
+                    subEl.textContent = item.subtitles.length > 0 ? `${item.subtitles.length} sous-titre(s)` : 'Vidéo locale';
+                }
+
+                meta.appendChild(titleEl);
+                meta.appendChild(subEl);
+                left.appendChild(iconWrap);
+                left.appendChild(meta);
+                card.appendChild(left);
+
+                if (isCurrent) {
+                    const playingIcon = document.createElement('i');
+                    playingIcon.className = 'fa-solid fa-volume-high text-blue-400 text-xs animate-pulse flex-shrink-0 ml-2';
+                    card.appendChild(playingIcon);
+                }
+
+                card.addEventListener('click', () => loadMedia(originalIndex));
+                playlistContainer.appendChild(card);
+            });
+        }
+
+        searchPlaylist.addEventListener('input', (e) => {
+            renderPlaylist(e.target.value);
+        });
+
+        // --- CHARGEMENT ET LECTURE D'UN MÉDIA ---
+        function attachSubtitleOption(name, url, activate = false) {
+            const btn = document.createElement('button');
+            btn.className = 'sub-option text-left px-2 py-1 rounded hover:bg-blue-600/30 text-slate-200 w-full truncate cursor-pointer';
+            btn.textContent = name;
+            btn.addEventListener('click', () => {
+                videoTrack.src = url;
+                if (videoPlayer.textTracks[0]) {
+                    videoPlayer.textTracks[0].mode = 'showing';
+                }
+                subtitlesMenu.classList.add('hidden');
+            });
+            dynamicSubtitlesList.appendChild(btn);
+
+            if (activate) {
+                videoTrack.src = url;
+                if (videoPlayer.textTracks[0]) {
+                    videoPlayer.textTracks[0].mode = 'showing';
+                }
+            }
+        }
+
+        function setMediaSource(item) {
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+
+            // Gestion CORS : nécessaire pour canvas screenshot sur fichiers locaux, mais peut bloquer certains liens externes sans en-têtes CORS
+            if (item.isBlob) {
+                videoPlayer.setAttribute('crossorigin', 'anonymous');
+            } else {
+                videoPlayer.removeAttribute('crossorigin');
+            }
+
+            if (item.isHls && window.Hls && Hls.isSupported()) {
+                hlsInstance = new Hls();
+                hlsInstance.loadSource(item.url);
+                hlsInstance.attachMedia(videoPlayer);
+            } else {
+                videoPlayer.src = item.url;
+                videoPlayer.load();
+            }
+        }
+
+        function loadMedia(index) {
+            if (index < 0 || index >= playlist.length) return;
+            currentIndex = index;
+            const item = playlist[index];
+
+            noMediaPlaceholder.classList.add('hidden');
+            videoOverlay.classList.remove('hidden');
+            videoInfoCard.classList.remove('hidden');
+            currentVideoTitle.textContent = item.name;
+            currentVideoStatus.textContent = 'Lecture en cours';
+            currentMediaBadge.textContent = item.sourceType || 'LOCAL';
+            progressBar.style.width = '0%';
+            bufferBar.style.width = '0%';
+
+            if (item.type === 'audio') {
+                audioVisualizer.classList.remove('hidden');
+                audioTitle.textContent = item.name;
+                document.getElementById('subtitles-wrapper').classList.add('hidden');
+                document.getElementById('filters-wrapper').classList.add('hidden');
+                btnPip.classList.add('hidden');
+                btnScreenshot.classList.add('hidden');
+            } else {
+                audioVisualizer.classList.add('hidden');
+                document.getElementById('subtitles-wrapper').classList.remove('hidden');
+                document.getElementById('filters-wrapper').classList.remove('hidden');
+                btnPip.classList.remove('hidden');
+                btnScreenshot.classList.remove('hidden');
+            }
+
+            setMediaSource(item);
+
+            // Sous-titres associés
+            dynamicSubtitlesList.innerHTML = '';
+            if (item.type === 'video' && item.subtitles.length > 0) {
+                item.subtitles.forEach((sub, idx) => attachSubtitleOption(sub.name, sub.url, idx === 0));
+            } else {
+                videoTrack.removeAttribute('src');
+                if (videoPlayer.textTracks[0]) {
+                    videoPlayer.textTracks[0].mode = 'disabled';
+                }
+            }
+
+            // Reprise de position sauvegardée
+            const savedTime = localStorage.getItem('progress_' + item.name);
+            if (savedTime && parseFloat(savedTime) > 5 && !item.isHls) {
+                videoPlayer.addEventListener('loadedmetadata', function restoreOnce() {
+                    if (Number.isFinite(videoPlayer.duration) && parseFloat(savedTime) < videoPlayer.duration - 3) {
+                        videoPlayer.currentTime = parseFloat(savedTime);
+                    }
+                    videoPlayer.removeEventListener('loadedmetadata', restoreOnce);
+                });
+            }
+
+            // Conserve la vitesse sélectionnée
+            videoPlayer.playbackRate = parseFloat(btnSpeed.textContent) || 1.0;
+
+            videoPlayer.play().catch(err => {
+                console.log("Lecture auto bloquée ou en attente :", err);
+                currentVideoStatus.textContent = 'En pause (cliquez pour lancer)';
+            });
+
+            showControls();
+            renderPlaylist(searchPlaylist.value);
+        }
+
+        function playNextMedia(forceWrap = false) {
+            if (playlist.length === 0) return;
+            if (isShuffle && playlist.length > 1) {
+                let nextIdx;
+                do {
+                    nextIdx = Math.floor(Math.random() * playlist.length);
+                } while (nextIdx === currentIndex);
+                loadMedia(nextIdx);
+                return;
+            }
+            if (currentIndex + 1 < playlist.length) {
+                loadMedia(currentIndex + 1);
+            } else if (forceWrap || loopMode === 'all') {
+                loadMedia(0);
+            }
+        }
+
+        function playPrevMedia() {
+            if (playlist.length === 0) return;
+            if (videoPlayer.currentTime > 3) {
+                videoPlayer.currentTime = 0;
+                return;
+            }
+            const prevIdx = currentIndex > 0 ? currentIndex - 1 : playlist.length - 1;
+            loadMedia(prevIdx);
+        }
+
+        function togglePlay() {
+            if (!videoPlayer.src && !hlsInstance) return;
+            if (videoPlayer.paused) {
+                videoPlayer.play().catch(() => {});
+            } else {
+                videoPlayer.pause();
+            }
+        }
+
+        // Synchronisation fiable avec les événements natifs du lecteur
+        videoPlayer.addEventListener('play', () => {
+            iconPlayPause.className = 'fa-solid fa-pause';
+            currentVideoStatus.textContent = 'Lecture en cours';
+            showControls();
+        });
+
+        videoPlayer.addEventListener('pause', () => {
+            iconPlayPause.className = 'fa-solid fa-play';
+            currentVideoStatus.textContent = 'En pause';
+            videoControls.classList.remove('opacity-0', 'pointer-events-none');
+            videoControls.classList.add('opacity-100');
+            playerContainer.classList.remove('hide-cursor');
+            clearTimeout(controlsTimeout);
+        });
+
+        videoPlayer.addEventListener('error', () => {
+            currentVideoStatus.textContent = 'Erreur de chargement du média ou format non supporté par le navigateur';
+        });
+
+        btnPlayPause.addEventListener('click', togglePlay);
+        btnPrev.addEventListener('click', playPrevMedia);
+        btnNext.addEventListener('click', () => playNextMedia(true));
+
+        videoOverlay.addEventListener('click', () => {
+            if (suppressOverlayClick) {
+                suppressOverlayClick = false;
+                return;
+            }
+            togglePlay();
+        });
+
+        btnRestart.addEventListener('click', () => {
+            videoPlayer.currentTime = 0;
+            videoPlayer.play().catch(() => {});
+        });
+
+        btnShuffle.addEventListener('click', () => {
+            isShuffle = !isShuffle;
+            btnShuffle.classList.toggle('text-blue-400', isShuffle);
+            btnShuffle.classList.toggle('text-slate-400', !isShuffle);
+        });
+
+        btnLoop.addEventListener('click', () => {
+            if (loopMode === 'none') {
+                loopMode = 'all';
+                btnLoop.classList.replace('text-slate-400', 'text-blue-400');
+                loopOneBadge.classList.add('hidden');
+                btnLoop.title = 'Mode répétition : Toute la playlist';
+            } else if (loopMode === 'all') {
+                loopMode = 'one';
+                loopOneBadge.classList.remove('hidden');
+                btnLoop.title = 'Mode répétition : Piste actuelle';
+            } else {
+                loopMode = 'none';
+                btnLoop.classList.replace('text-blue-400', 'text-slate-400');
+                loopOneBadge.classList.add('hidden');
+                btnLoop.title = 'Mode répétition : Désactivé';
+            }
+        });
+
+        videoPlayer.addEventListener('timeupdate', () => {
+            if (Number.isFinite(videoPlayer.duration) && videoPlayer.duration > 0 && !isScrubbingProgress) {
+                const percent = (videoPlayer.currentTime / videoPlayer.duration) * 100;
+                progressBar.style.width = `${percent}%`;
+                currentTimeEl.textContent = formatTime(videoPlayer.currentTime);
+                durationEl.textContent = formatTime(videoPlayer.duration);
+
+                if (playlist[currentIndex] && Math.floor(videoPlayer.currentTime) % 2 === 0) {
+                    saveProgressSafely('progress_' + playlist[currentIndex].name, videoPlayer.currentTime);
+                }
+            }
+        });
+
+        videoPlayer.addEventListener('loadedmetadata', () => {
+            durationEl.textContent = formatTime(videoPlayer.duration);
+        });
+
+        videoPlayer.addEventListener('progress', () => {
+            if (videoPlayer.buffered.length > 0 && Number.isFinite(videoPlayer.duration) && videoPlayer.duration > 0) {
+                const bufferedEnd = videoPlayer.buffered.end(videoPlayer.buffered.length - 1);
+                const percent = (bufferedEnd / videoPlayer.duration) * 100;
+                bufferBar.style.width = `${percent}%`;
+            }
+        });
+
+        videoPlayer.addEventListener('ended', () => {
+            if (playlist[currentIndex]) {
+                localStorage.removeItem('progress_' + playlist[currentIndex].name);
+            }
+            if (loopMode === 'one') {
+                videoPlayer.currentTime = 0;
+                videoPlayer.play().catch(() => {});
+                return;
+            }
+            playNextMedia(false);
+        });
+
+        // --- NAVIGATION AU DOIGT 1 : SCRUBBING SUR LA BARRE DE PROGRESSION (POINTER EVENTS) ---
+        function getProgressRatioFromClientX(clientX) {
+            const rect = progressContainer.getBoundingClientRect();
+            if (rect.width <= 0) return 0;
+            return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        }
+
+        function updateTooltipAtClientX(clientX) {
+            if (!Number.isFinite(videoPlayer.duration) || videoPlayer.duration <= 0) return;
+            const ratio = getProgressRatioFromClientX(clientX);
+            const rect = progressContainer.getBoundingClientRect();
+            const offsetX = ratio * rect.width;
+            timeTooltip.style.left = `${offsetX}px`;
+            timeTooltip.textContent = formatTime(ratio * videoPlayer.duration);
+            timeTooltip.classList.remove('hidden');
+        }
+
+        progressContainer.addEventListener('pointermove', (e) => {
+            updateTooltipAtClientX(e.clientX);
+            if (isScrubbingProgress && Number.isFinite(videoPlayer.duration)) {
+                const ratio = getProgressRatioFromClientX(e.clientX);
+                progressBar.style.width = `${ratio * 100}%`;
+                currentTimeEl.textContent = formatTime(ratio * videoPlayer.duration);
+                videoPlayer.currentTime = ratio * videoPlayer.duration;
+            }
+        });
+
+        progressContainer.addEventListener('pointerleave', () => {
+            if (!isScrubbingProgress) {
+                timeTooltip.classList.add('hidden');
+            }
+        });
+
+        progressContainer.addEventListener('pointerdown', (e) => {
+            if (!Number.isFinite(videoPlayer.duration) || videoPlayer.duration <= 0) return;
+            isScrubbingProgress = true;
+            progressContainer.setPointerCapture(e.pointerId);
+            const ratio = getProgressRatioFromClientX(e.clientX);
+            progressBar.style.width = `${ratio * 100}%`;
+            videoPlayer.currentTime = ratio * videoPlayer.duration;
+            updateTooltipAtClientX(e.clientX);
+            showControls();
+        });
+
+        function endProgressScrub(e) {
+            if (!isScrubbingProgress) return;
+            isScrubbingProgress = false;
+            if (progressContainer.hasPointerCapture(e.pointerId)) {
+                progressContainer.releasePointerCapture(e.pointerId);
+            }
+            timeTooltip.classList.add('hidden');
+            showControls();
+        }
+
+        progressContainer.addEventListener('pointerup', endProgressScrub);
+        progressContainer.addEventListener('pointercancel', endProgressScrub);
+
+        // --- NAVIGATION AU DOIGT 2 : GLISSEMENT HORIZONTAL & DOUBLE-TAP SUR LA VIDÉO ---
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchStartTime = 0;
+        let isHorizontalTouchSeeking = false;
+        let pendingSeekTime = 0;
+        let lastTapTimestamp = 0;
+        let lastTapX = 0;
+
+        videoOverlay.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) return;
+            const touch = e.touches[0];
+            touchStartX = touch.clientX;
+            touchStartY = touch.clientY;
+            touchStartTime = videoPlayer.currentTime || 0;
+            isHorizontalTouchSeeking = false;
+        }, { passive: true });
+
+        videoOverlay.addEventListener('touchmove', (e) => {
+            if (e.touches.length !== 1 || !Number.isFinite(videoPlayer.duration) || videoPlayer.duration <= 0) return;
+            const touch = e.touches[0];
+            const deltaX = touch.clientX - touchStartX;
+            const deltaY = touch.clientY - touchStartY;
+
+            // Déclenche le scrubbing au doigt dès que le mouvement horizontal dépasse 14px et domine le vertical
+            if (!isHorizontalTouchSeeking && Math.abs(deltaX) > 14 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+                isHorizontalTouchSeeking = true;
+                suppressOverlayClick = true;
+            }
+
+            if (isHorizontalTouchSeeking) {
+                e.preventDefault();
+                const containerWidth = playerContainer.clientWidth || 320;
+                // Glisser sur toute la largeur du lecteur parcourt 90 secondes (ou toute la vidéo si plus courte)
+                const seekWindow = Math.min(Math.max(videoPlayer.duration, 15), 90);
+                const offsetSeconds = (deltaX / containerWidth) * seekWindow;
+                pendingSeekTime = Math.max(0, Math.min(videoPlayer.duration, touchStartTime + offsetSeconds));
+                const actualDelta = Math.round(pendingSeekTime - touchStartTime);
+
+                touchSeekIndicator.classList.remove('hidden');
+                touchSeekIcon.className = actualDelta >= 0 ? 'fa-solid fa-forward' : 'fa-solid fa-backward';
+                touchSeekDelta.textContent = `${actualDelta >= 0 ? '+' : ''}${actualDelta}s`;
+                touchSeekTarget.textContent = `${formatTime(pendingSeekTime)} / ${formatTime(videoPlayer.duration)}`;
+
+                progressBar.style.width = `${(pendingSeekTime / videoPlayer.duration) * 100}%`;
+                currentTimeEl.textContent = formatTime(pendingSeekTime);
+            }
+        }, { passive: false });
+
+        videoOverlay.addEventListener('touchend', (e) => {
+            if (isHorizontalTouchSeeking) {
+                videoPlayer.currentTime = pendingSeekTime;
+                isHorizontalTouchSeeking = false;
+                touchSeekIndicator.classList.add('hidden');
+                showControls();
+                return;
+            }
+
+            // Gestion du double-tap gauche / droite (-10s / +10s)
+            const now = Date.now();
+            const changedTouch = e.changedTouches[0];
+            if (changedTouch && Number.isFinite(videoPlayer.duration) && videoPlayer.duration > 0) {
+                const timeDiff = now - lastTapTimestamp;
+                const distDiff = Math.abs(changedTouch.clientX - lastTapX);
+                if (timeDiff > 40 && timeDiff < 280 && distDiff < 45) {
+                    const rect = videoOverlay.getBoundingClientRect();
+                    const isLeftSide = (changedTouch.clientX - rect.left) < rect.width / 2;
+                    const step = isLeftSide ? -10 : 10;
+                    videoPlayer.currentTime = Math.max(0, Math.min(videoPlayer.duration, videoPlayer.currentTime + step));
+                    suppressOverlayClick = true;
+
+                    touchSeekIndicator.classList.remove('hidden');
+                    touchSeekIcon.className = isLeftSide ? 'fa-solid fa-backward' : 'fa-solid fa-forward';
+                    touchSeekDelta.textContent = `${step > 0 ? '+' : ''}${step}s`;
+                    touchSeekTarget.textContent = `${formatTime(videoPlayer.currentTime)} / ${formatTime(videoPlayer.duration)}`;
+                    clearTimeout(touchSeekIndicator._hideTimer);
+                    touchSeekIndicator._hideTimer = setTimeout(() => touchSeekIndicator.classList.add('hidden'), 650);
+
+                    lastTapTimestamp = 0;
+                    return;
+                }
+                lastTapTimestamp = now;
+                lastTapX = changedTouch.clientX;
+            }
+        });
+
+        // --- VOLUME, VITESSE, SOUS-TITRES, FILTRES, CAPTURE, PIP, PLEIN ÉCRAN ---
+        volumeSlider.addEventListener('input', (e) => {
+            videoPlayer.volume = e.target.value;
+            videoPlayer.muted = false;
+            updateVolumeIcon();
+        });
+
+        btnMute.addEventListener('click', () => {
+            videoPlayer.muted = !videoPlayer.muted;
+            updateVolumeIcon();
+        });
+
+        function updateVolumeIcon() {
+            if (videoPlayer.muted || videoPlayer.volume === 0) {
+                iconVolume.className = 'fa-solid fa-volume-xmark text-red-400';
+                volumeSlider.value = 0;
+            } else if (videoPlayer.volume < 0.5) {
+                iconVolume.className = 'fa-solid fa-volume-low';
+                volumeSlider.value = videoPlayer.volume;
+            } else {
+                iconVolume.className = 'fa-solid fa-volume-high';
+                volumeSlider.value = videoPlayer.volume;
+            }
+        }
+
+        btnSpeed.addEventListener('click', (e) => {
+            e.stopPropagation();
+            speedMenu.classList.toggle('hidden');
+            subtitlesMenu.classList.add('hidden');
+            filtersMenu.classList.add('hidden');
+        });
+
+        speedOptions.forEach(opt => {
+            opt.addEventListener('click', () => {
+                const speed = parseFloat(opt.dataset.speed);
+                videoPlayer.playbackRate = speed;
+                btnSpeed.textContent = speed + 'x';
+                speedMenu.classList.add('hidden');
+            });
+        });
+
+        btnSubtitles.addEventListener('click', (e) => {
+            e.stopPropagation();
+            subtitlesMenu.classList.toggle('hidden');
+            speedMenu.classList.add('hidden');
+            filtersMenu.classList.add('hidden');
+        });
+
+        document.querySelectorAll('.sub-option').forEach(btn => {
+            if (btn.dataset.sub === 'off') {
+                btn.addEventListener('click', () => {
+                    if (videoPlayer.textTracks[0]) {
+                        videoPlayer.textTracks[0].mode = 'disabled';
+                    }
+                    subtitlesMenu.classList.add('hidden');
+                });
+            }
+        });
+
+        externalSubInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const url = await createSubtitleBlobUrl(file);
+                attachSubtitleOption(file.name, url, true);
+                subtitlesMenu.classList.add('hidden');
+            }
+            externalSubInput.value = '';
+        });
+
+        btnFiltersToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            filtersMenu.classList.toggle('hidden');
+            speedMenu.classList.add('hidden');
+            subtitlesMenu.classList.add('hidden');
+        });
+
+        function updateFilters() {
+            videoPlayer.style.filter = `brightness(${filterBrightness.value}) contrast(${filterContrast.value})`;
+        }
+        filterBrightness.addEventListener('input', updateFilters);
+        filterContrast.addEventListener('input', updateFilters);
+        btnResetFilters.addEventListener('click', () => {
+            filterBrightness.value = 1;
+            filterContrast.value = 1;
+            updateFilters();
+        });
+
+        btnScreenshot.addEventListener('click', () => {
+            if (playlist[currentIndex] && playlist[currentIndex].type === 'audio') return;
+            if (!videoPlayer.videoWidth || !videoPlayer.videoHeight) return;
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = videoPlayer.videoWidth;
+                canvas.height = videoPlayer.videoHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(videoPlayer, 0, 0, canvas.width, canvas.height);
+
+                const link = document.createElement('a');
+                link.download = (playlist[currentIndex] ? playlist[currentIndex].nameWithoutExt : 'capture') + '.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } catch (err) {
+                alert("Impossible de capturer l'image d'un flux externe protégé par CORS.");
+            }
+        });
+
+        btnPip.addEventListener('click', async () => {
+            if (playlist[currentIndex] && playlist[currentIndex].type === 'audio') return;
+            try {
+                if (document.pictureInPictureElement) {
+                    await document.exitPictureInPicture();
+                } else if (document.pictureInPictureEnabled) {
+                    await videoPlayer.requestPictureInPicture();
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        });
+
+        btnFullscreen.addEventListener('click', toggleFullscreen);
+        function toggleFullscreen() {
+            const fsElement = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!fsElement) {
+                const req = playerContainer.requestFullscreen || playerContainer.webkitRequestFullscreen;
+                if (req) {
+                    req.call(playerContainer).catch(err => {
+                        alert(`Erreur plein écran : ${err.message}`);
+                    });
+                }
+            } else {
+                const exit = document.exitFullscreen || document.webkitExitFullscreen;
+                if (exit) exit.call(document);
+            }
+        }
+
+        function syncFullscreenIcon() {
+            const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+            iconFullscreen.className = isFs ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+        }
+        document.addEventListener('fullscreenchange', syncFullscreenIcon);
+        document.addEventListener('webkitfullscreenchange', syncFullscreenIcon);
+
+        btnCinema.addEventListener('click', () => {
+            document.body.classList.toggle('cinema-mode');
+            btnCinema.classList.toggle('text-blue-400');
+        });
+
+        window.addEventListener('click', () => {
+            speedMenu.classList.add('hidden');
+            subtitlesMenu.classList.add('hidden');
+            filtersMenu.classList.add('hidden');
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (['input', 'textarea'].includes(e.target.tagName.toLowerCase())) return;
+
+            if (e.code === 'Space' || e.code === 'KeyK') {
+                e.preventDefault();
+                togglePlay();
+            } else if (e.code === 'KeyF') {
+                toggleFullscreen();
+            } else if (e.code === 'KeyC') {
+                document.body.classList.toggle('cinema-mode');
+                btnCinema.classList.toggle('text-blue-400');
+            } else if (e.code === 'KeyM') {
+                videoPlayer.muted = !videoPlayer.muted;
+                updateVolumeIcon();
+            } else if (e.code === 'KeyN') {
+                playNextMedia(true);
+            } else if (e.code === 'KeyP') {
+                playPrevMedia();
+            } else if (e.code === 'ArrowRight' && Number.isFinite(videoPlayer.duration)) {
+                videoPlayer.currentTime = Math.min(videoPlayer.duration, videoPlayer.currentTime + 5);
+            } else if (e.code === 'ArrowLeft' && Number.isFinite(videoPlayer.duration)) {
+                videoPlayer.currentTime = Math.max(0, videoPlayer.currentTime - 5);
+            } else if (e.code === 'ArrowUp') {
+                e.preventDefault();
+                videoPlayer.volume = Math.min(1, videoPlayer.volume + 0.05);
+                updateVolumeIcon();
+            } else if (e.code === 'ArrowDown') {
+                e.preventDefault();
+                videoPlayer.volume = Math.max(0, videoPlayer.volume - 0.05);
+                updateVolumeIcon();
+            }
+        });
+    </script>
+</body>
+</html>
