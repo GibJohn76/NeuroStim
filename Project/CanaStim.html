@@ -545,7 +545,7 @@
 
     <script>
         (function () {
-            const STORAGE_KEY = 'neuro_stim_cycle_6am';
+            const STORAGE_KEY = 'cana_stim_cycle_6am';
             const DEFAULT_CYCLE_END_MINUTE = 6 * 60;
             const MAX_GOAL = 100;
 
@@ -627,7 +627,7 @@
 
             function exportData() {
                 const payload = {
-                    app: 'NEURO_STIM',
+                    app: 'CANA_STIM',
                     version: 2,
                     exportedAt: new Date().toISOString(),
                     goal: db.goal,
