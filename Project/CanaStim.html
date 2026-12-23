@@ -678,7 +678,7 @@
 
             function updateCycleLabels() {
                 const clock = formatClockMinute(db.cycleEndMinute);
-                document.title = 'NEURO_STIM ' + clock;
+                document.title = 'CANA_STIM ' + clock;
                 document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'NEURO_STIM ' + clock);
                 document.getElementById('cycle-title').textContent = clock;
                 document.getElementById('distribution-label').textContent = 'Répartition jusqu’à ' + clock;
