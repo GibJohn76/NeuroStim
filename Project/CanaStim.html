@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="NEURO_STIM">
+    <title>NEURO_STIM 06:00</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #050505;
+            --panel: #0a0a0c;
+            --accent: #4deeea;
+            --danger: #ff2d55;
+            --success: #00ffa3;
+            --border: #1a1a1c;
+            --text: #ffffff;
+            --muted: #888888;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            height: 100%;
+            width: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+        }
+        body {
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header : logo strictement centré, engrenage en haut à droite */
+        header {
+            flex-shrink: 0;
+            padding: 18px 28px;
+            display: grid;
+            grid-template-columns: 44px 1fr 44px;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg);
+            position: relative;
+            z-index: 20;
+        }
+        .logo {
+            grid-column: 2;
+            text-align: center;
+            font-weight: 900;
+            font-size: 1.05rem;
+            letter-spacing: 3px;
+            color: var(--accent);
+            white-space: nowrap;
+        }
+        .logo span {
+            font-weight: 100;
+            opacity: 0.6;
+        }
+        .gear-btn {
+            grid-column: 3;
+            justify-self: end;
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            border: 1px solid #2a2a30;
+            background: #141418;
+            color: var(--accent);
+            font-size: 1.15rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .gear-btn:active {
+            transform: scale(0.94);
+        }
+
+        /* Contenu principal */
+        .app-content {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            padding: 16px 28px;
+            max-width: 1000px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .stats-grid {
+            flex-shrink: 0;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 14px;
+        }
+        .stat-item {
+            text-align: center;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 8px;
+        }
+        .stat-label {
+            display: block;
+            font-size: 0.6rem;
+            color: var(--muted);
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1.3px;
+            margin-bottom: 6px;
+        }
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.65rem;
+            font-weight: 900;
+        }
+
+        .timeline-section {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 14px;
+            overflow: hidden;
+        }
+        .timeline-header {
+            flex-shrink: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.65rem;
+            font-weight: 800;
+            color: var(--muted);
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            gap: 8px;
+        }
+        .timeline-list {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-right: 4px;
+            -webkit-overflow-scrolling: touch;
+        }
+        .timeline-list::-webkit-scrollbar { width: 4px; }
+        .timeline-list::-webkit-scrollbar-thumb { background: #26262b; border-radius: 4px; }
+
+        .slot {
+            display: grid;
+            grid-template-columns: 58px 1fr auto;
+            align-items: center;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: #0f0f12;
+            border: 1px solid #1e1e22;
+        }
+        .slot.done {
+            opacity: 0.78;
+            border-color: rgba(0, 255, 163, 0.22);
+            background: rgba(0, 255, 163, 0.035);
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .slot.done:active { background: rgba(0, 255, 163, 0.08); }
+        .slot.done .slot-num,
+        .slot.done .slot-meta { color: rgba(0, 255, 163, 0.78); }
+        .slot.next {
+            border-color: rgba(255, 159, 10, 0.8);
+            background: rgba(255, 159, 10, 0.075);
+            box-shadow: 0 0 14px rgba(255, 159, 10, 0.10);
+        }
+        .slot.next.waiting .slot-num,
+        .slot.next.waiting .slot-meta { color: #ff9f0a; }
+        .slot.next.waiting .slot-time { color: #ffd08a; }
+        .slot.next.available {
+            border-color: var(--success);
+            background: rgba(0, 255, 163, 0.10);
+            box-shadow: 0 0 18px rgba(0, 255, 163, 0.18);
+        }
+        .slot.next.available .slot-num,
+        .slot.next.available .slot-meta,
+        .slot.next.available .slot-time { color: var(--success); }
+        .slot.over {
+            border-color: rgba(255, 45, 85, 0.55);
+            background: rgba(255, 45, 85, 0.075);
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        .slot.over .slot-num,
+        .slot.over .slot-time,
+        .slot.over .slot-meta { color: var(--danger); }
+        .slot-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            font-weight: 900;
+            color: #666;
+        }
+        .slot.done .slot-num { color: var(--success); }
+        .slot.next .slot-num { color: var(--accent); }
+        .slot-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.2rem;
+            font-weight: 900;
+        }
+        .slot-sub {
+            font-size: 0.65rem;
+            color: #777;
+            margin-top: 2px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .slot-meta {
+            text-align: right;
+            font-size: 0.62rem;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .badge-done { color: var(--success); }
+        .badge-next { color: var(--accent); }
+        .badge-wait { color: #666; }
+
+        .empty-state {
+            margin: auto;
+            text-align: center;
+            padding: 24px;
+            color: var(--success);
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            font-size: 0.9rem;
+        }
+        .empty-state.over { color: var(--danger); }
+
+        /* Footer */
+        footer {
+            flex-shrink: 0;
+            padding: 8px 28px 28px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1000px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        .info-box { min-width: 100px; text-align: left; }
+        .info-label {
+            font-size: 0.55rem;
+            color: #666;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .info-val {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.2rem;
+            font-weight: 900;
+            color: var(--accent);
+            margin-top: 4px;
+        }
+        .log-circle {
+            width: 92px;
+            height: 92px;
+            border-radius: 50%;
+            border: 4px solid var(--danger);
+            background: transparent;
+            color: var(--danger);
+            font-family: 'Inter', sans-serif;
+            font-weight: 900;
+            font-size: 0.9rem;
+            line-height: 1.15;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 0 28px rgba(255, 45, 85, 0.2);
+            touch-action: manipulation;
+        }
+        .log-circle:active { transform: scale(0.95); }
+        .chrono-section { min-width: 100px; text-align: right; }
+        .chrono-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.3rem;
+            font-weight: 900;
+        }
+        .health-hint {
+            font-size: 0.55rem;
+            color: var(--success);
+            font-weight: 800;
+            margin-top: 4px;
+            text-transform: uppercase;
+        }
+
+        /* Modales */
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.84);
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+            padding: 20px;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-card {
+            width: 100%;
+            max-width: 360px;
+            background: var(--panel);
+            border: 1px solid #2b2b30;
+            border-radius: 16px;
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .modal-title {
+            font-size: 0.85rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+            color: var(--accent);
+            text-transform: uppercase;
+        }
+        .field-label {
+            display: block;
+            font-size: 0.65rem;
+            color: var(--muted);
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+        .field-input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid #2b2b30;
+            background: #121216;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+        .quick-shifts {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .shift-btn {
+            padding: 9px 4px;
+            border-radius: 8px;
+            border: 1px solid #2b2b30;
+            background: #141418;
+            color: var(--accent);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .data-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .data-actions button { min-height: 40px; }
+        .modal-card { max-height: calc(100dvh - 40px); overflow-y: auto; }
+        .data-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .data-actions button { min-height: 40px; }
+        .modal-card { max-height: calc(100dvh - 40px); overflow-y: auto; }
+        .modal-hint {
+            font-size: 0.65rem;
+            color: #777;
+            font-family: 'JetBrains Mono', monospace;
+            margin-top: 8px;
+        }
+        .modal-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+        .modal-actions-right {
+            display: flex;
+            gap: 8px;
+            margin-left: auto;
+        }
+        .btn-cancel, .btn-save, .btn-delete {
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: none;
+            font-size: 0.7rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            cursor: pointer;
+        }
+        .btn-cancel { background: #1a1a1f; color: #bbb; }
+        .btn-delete {
+            background: rgba(255, 45, 85, 0.16);
+            color: var(--danger);
+            border: 1px solid rgba(255, 45, 85, 0.4);
+        }
+        .btn-save { background: var(--accent); color: #050505; }
+
+        @media (max-width: 600px) {
+            header { padding: 12px 14px; }
+            .logo { font-size: 0.9rem; letter-spacing: 2px; }
+            .app-content { padding: 10px 14px; gap: 10px; }
+            .stats-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+            .stat-item { padding: 8px 6px; }
+            .stat-value { font-size: 1.3rem; }
+            .slot { padding: 10px 12px; grid-template-columns: 46px 1fr auto; }
+            .slot-time { font-size: 1.05rem; }
+            footer { padding: 6px 14px 20px; }
+            .info-box, .chrono-section { min-width: 82px; }
+            .info-val { font-size: 1rem; }
+            .chrono-time { font-size: 1.05rem; }
+            .log-circle { width: 78px; height: 78px; font-size: 0.78rem; border-width: 3px; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div></div>
+        <div class="logo">NEURO_STIM <span id="cycle-title">06:00</span></div>
+        <button class="gear-btn" type="button" id="btn-settings" aria-label="Paramètres">⚙</button>
+    </header>
+
+    <main class="app-content">
+        <section class="stats-grid">
+            <div class="stat-item">
+                <span class="stat-label">Objectif</span>
+                <div class="stat-value" id="val-goal" style="color: var(--accent);">9</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Fumées</span>
+                <div class="stat-value" id="val-smoked" style="color: var(--danger);">0</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Restantes</span>
+                <div class="stat-value" id="val-remaining" style="color: var(--success);">9</div>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Pas / Intervalle</span>
+                <div class="stat-value" id="val-interval">--:--</div>
+            </div>
+        </section>
+
+        <section class="timeline-section">
+            <div class="timeline-header">
+                <span id="distribution-label">Répartition jusqu'à 06:00</span>
+                <span id="header-ref">Réf 00→06 : --</span>
+            </div>
+            <div class="timeline-list" id="timeline-list"></div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="info-box">
+            <div class="info-label">Prochain créneau</div>
+            <div class="info-val" id="ui-next">--:--</div>
+        </div>
+        <button class="log-circle" type="button" id="btn-log">LOG<br>CIG</button>
+        <div class="chrono-section">
+            <div class="chrono-time" id="ui-chrono">00:00:00</div>
+            <div class="health-hint" id="ui-countdown">EN ATTENTE</div>
+        </div>
+    </footer>
+
+    <!-- Modale Paramètres -->
+    <div class="modal-backdrop" id="settings-modal">
+        <div class="modal-card">
+            <div class="modal-title">Paramètres</div>
+            <div>
+                <div>
+                    <label class="field-label" for="input-goal">Objectif par cycle</label>
+                    <input class="field-input" id="input-goal" type="number" min="1" max="100" step="1" inputmode="numeric">
+                </div>
+                <div>
+                    <label class="field-label" for="input-cycle-end">Heure de fin du cycle</label>
+                    <input class="field-input" id="input-cycle-end" type="time" step="60" value="06:00">
+                    <div class="modal-hint">Appliquée et recalculée dès la sélection, sans LOG CIG ni validation supplémentaire.</div>
+                </div>
+                <div class="data-actions">
+                    <button class="btn-cancel" type="button" id="btn-export">Sauvegarder</button>
+                    <button class="btn-cancel" type="button" id="btn-import">Importer</button>
+                    <input id="input-import-file" type="file" accept=".json,application/json" hidden>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <div class="modal-actions-right">
+                    <button class="btn-cancel" type="button" id="btn-settings-cancel">Annuler</button>
+                    <button class="btn-save" type="button" id="btn-settings-save">Enregistrer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Correction d'horaire -->
+    <div class="modal-backdrop" id="edit-modal">
+        <div class="modal-card">
+            <div class="modal-title" id="edit-title">Corriger l'horaire</div>
+            <div>
+                <label class="field-label" for="input-edit-time">Heure réelle</label>
+                <input class="field-input" id="input-edit-time" type="time" step="60">
+                <div class="quick-shifts">
+                    <button class="shift-btn" type="button" data-shift="-5">-5m</button>
+                    <button class="shift-btn" type="button" data-shift="-10">-10m</button>
+                    <button class="shift-btn" type="button" data-shift="-20">-20m</button>
+                    <button class="shift-btn" type="button" data-shift="-30">-30m</button>
+                </div>
+                <div class="modal-hint" id="edit-hint"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-delete" type="button" id="btn-edit-delete">Supprimer</button>
+                <div class="modal-actions-right">
+                    <button class="btn-cancel" type="button" id="btn-edit-cancel">Annuler</button>
+                    <button class="btn-save" type="button" id="btn-edit-save">Valider</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const STORAGE_KEY = 'neuro_stim_cycle_6am';
+            const DEFAULT_CYCLE_END_MINUTE = 6 * 60;
+            const MAX_GOAL = 100;
+
+            let db = { goal: 9, cycleEndMinute: DEFAULT_CYCLE_END_MINUTE, records: [] };
+            let editingId = null;
+            let editBounds = { startTs: 0, endTs: 0, maxTs: 0 };
+            let nextTargetTs = null;
+            let lastSmokedGlobalTs = 0;
+            let currentCycleEndTs = 0;
+            let lastPlanKey = '';
+
+            function makeId(ts) {
+                return 'r_' + ts + '_' + Math.random().toString(36).slice(2, 8);
+            }
+
+            function normalizeData(parsed, strict) {
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                    throw new Error('Le fichier ne contient pas un objet de sauvegarde valide.');
+                }
+                const source = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+                const goal = Number(source.goal);
+                const cycleEndMinute = source.cycleEndMinute === undefined
+                    ? DEFAULT_CYCLE_END_MINUTE : Number(source.cycleEndMinute);
+                if (!Number.isInteger(goal) || goal < 1 || goal > MAX_GOAL) {
+                    throw new Error('Objectif invalide : il doit être compris entre 1 et 100.');
+                }
+                if (!Number.isInteger(cycleEndMinute) || cycleEndMinute < 0 || cycleEndMinute > 1439) {
+                    throw new Error('Heure de fin de cycle invalide.');
+                }
+                if (!Array.isArray(source.records)) {
+                    throw new Error('La liste des enregistrements est absente ou invalide.');
+                }
+                const seen = new Set();
+                const records = [];
+                for (const r of source.records) {
+                    const validTs = r && typeof r.ts === 'number' && Number.isFinite(r.ts) &&
+                        Math.abs(r.ts) <= 8640000000000000 && new Date(r.ts).getTime() === r.ts && r.ts <= Date.now() + 60000;
+                    if (!validTs) {
+                        if (strict) throw new Error('Une date d’enregistrement est invalide ou située dans le futur.');
+                        continue;
+                    }
+                    let id = (typeof r.id === 'string' && r.id.trim()) ? r.id.trim() : makeId(r.ts);
+                    if (seen.has(id)) {
+                        if (strict) throw new Error('La sauvegarde contient des identifiants en double.');
+                        id = makeId(r.ts);
+                    }
+                    seen.add(id);
+                    records.push({ id: id, ts: r.ts });
+                }
+                records.sort(function (a, b) { return a.ts - b.ts; });
+                return { goal: goal, cycleEndMinute: cycleEndMinute, records: records };
+            }
+
+            function loadDB() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    // Compatibilité avec les anciennes sauvegardes : l'heure de fin était fixée à 06:00.
+                    db = normalizeData(parsed, false);
+                } catch (e) {
+                    console.error('Chargement des données impossible :', e);
+                    alert('Les données enregistrées sont illisibles. Les réglages par défaut sont chargés ; les données présentes dans le stockage ne sont pas supprimées.');
+                    db = { goal: 9, cycleEndMinute: DEFAULT_CYCLE_END_MINUTE, records: [] };
+                }
+            }
+
+            function saveDB() {
+                db.records.sort(function (a, b) { return a.ts - b.ts; });
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+                    return true;
+                } catch (e) {
+                    console.error('Sauvegarde impossible :', e);
+                    alert('La sauvegarde locale a échoué. Vérifie l’espace disponible dans le navigateur. Les changements ne sont pas garantis après fermeture.');
+                    return false;
+                }
+            }
+
+            function exportData() {
+                const payload = {
+                    app: 'NEURO_STIM',
+                    version: 2,
+                    exportedAt: new Date().toISOString(),
+                    goal: db.goal,
+                    cycleEndMinute: db.cycleEndMinute,
+                    records: db.records
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'planning.json';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            }
+
+            function importData(file) {
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function () {
+                    try {
+                        const imported = normalizeData(JSON.parse(String(reader.result)), true);
+                        if (!confirm('Importer cette sauvegarde et remplacer les données actuellement présentes sur cet appareil ?')) return;
+                        const previous = db;
+                        db = imported;
+                        if (!saveDB()) {
+                            db = previous;
+                            return;
+                        }
+                        lastPlanKey = '';
+                        updateCycleLabels();
+                        render(true);
+                        alert('Import terminé. Les données et les paramètres ont été restaurés.');
+                    } catch (e) {
+                        alert('Import impossible : ' + (e && e.message ? e.message : 'fichier invalide'));
+                    }
+                };
+                reader.onerror = function () { alert('Impossible de lire ce fichier.'); };
+                reader.readAsText(file);
+            }
+
+            function formatClockMinute(minute) {
+                const h = String(Math.floor(minute / 60)).padStart(2, '0');
+                const m = String(minute % 60).padStart(2, '0');
+                return h + ':' + m;
+            }
+
+            function updateCycleLabels() {
+                const clock = formatClockMinute(db.cycleEndMinute);
+                document.title = 'NEURO_STIM ' + clock;
+                document.querySelector('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'NEURO_STIM ' + clock);
+                document.getElementById('cycle-title').textContent = clock;
+                document.getElementById('distribution-label').textContent = 'Répartition jusqu’à ' + clock;
+                document.querySelector('label[for="input-goal"]').textContent = 'Objectif par cycle (' + clock + ')';
+            }
+
+            function getRecordsInRange(startTs, endTs) {
+                // Recherche dichotomique : évite de reparcourir tout l'historique à chaque rendu.
+                let low = 0;
+                let high = db.records.length;
+                while (low < high) {
+                    const mid = (low + high) >>> 1;
+                    if (db.records[mid].ts < startTs) low = mid + 1;
+                    else high = mid;
+                }
+                const first = low;
+                high = db.records.length;
+                while (low < high) {
+                    const mid = (low + high) >>> 1;
+                    if (db.records[mid].ts < endTs) low = mid + 1;
+                    else high = mid;
+                }
+                return db.records.slice(first, low);
+            }
+
+            function formatTime(ts) {
+                const d = new Date(ts);
+                const hh = String(d.getHours()).padStart(2, '0');
+                const mm = String(d.getMinutes()).padStart(2, '0');
+                return hh + ':' + mm;
+            }
+
+            function formatDuration(ms) {
+                if (ms <= 0) return '00h00';
+                const totalMin = Math.round(ms / 60000);
+                const h = String(Math.floor(totalMin / 60)).padStart(2, '0');
+                const m = String(totalMin % 60).padStart(2, '0');
+                return h + 'h' + m;
+            }
+
+            // Un cycle correspond à la journée civile : minuit -> heure de fin choisie.
+            // Après cette heure, le cycle est clos jusqu'au prochain minuit.
+            // setDate() conserve le calendrier local lors des changements été/hiver.
+            function getCycleBounds(nowTs) {
+                const start = new Date(nowTs);
+                start.setHours(0, 0, 0, 0);
+                const startTs = start.getTime();
+                const end = new Date(startTs);
+                if (db.cycleEndMinute === 0) {
+                    end.setDate(end.getDate() + 1);
+                } else {
+                    end.setHours(Math.floor(db.cycleEndMinute / 60), db.cycleEndMinute % 60, 0, 0);
+                }
+                const endTs = end.getTime();
+                return { startTs: startTs, endTs: endTs, closed: nowTs >= endTs };
+            }
+
+            // Référence théorique : de minuit jusqu'à l'heure de fin du cycle.
+            // Pour une fin à 00:00, on utilise la journée complète précédente.
+            function getMidnightToEnd(endTs, goal) {
+                const midnight = new Date(endTs);
+                midnight.setHours(0, 0, 0, 0);
+                if (endTs === midnight.getTime()) midnight.setDate(midnight.getDate() - 1);
+                const midnightTs = midnight.getTime();
+                const spanMs = Math.max(0, endTs - midnightTs);
+                const stepMs = goal > 1 ? spanMs / (goal - 1) : 0;
+                return { midnightTs: midnightTs, stepMs: stepMs };
+            }
+
+            function computeSlots(smoked, remaining, lastSmokedTs, endTs, nowTs, goal) {
+                const ref = getMidnightToEnd(endTs, goal);
+                const slots = [];
+
+                // Tant qu'aucune cigarette n'est fumée dans le cycle, on reste sur la grille théorique jusqu'à l'heure de fin.
+                if (smoked === 0 && nowTs < endTs) {
+                    for (let i = 0; i < remaining; i++) {
+                        const isLast = (i === remaining - 1);
+                        const ts = isLast ? endTs : (ref.midnightTs + ref.stepMs * i);
+                        slots.push({ ts: ts, isLast: isLast, isRebased: false });
+                    }
+                    return { slots: slots, stepMs: ref.stepMs };
+                }
+
+                // Une fois qu'au moins 1 cigarette est fumée : répartition jusqu'à la fin du cycle.
+                const clampedNow = Math.min(nowTs, endTs);
+                const anchor = Math.min(lastSmokedTs, endTs);
+
+                if (remaining === 1) {
+                    slots.push({ ts: endTs, isLast: true, isRebased: false });
+                    return { slots: slots, stepMs: Math.max(0, endTs - anchor) };
+                }
+
+                const rawStep = (endTs - anchor) / remaining;
+                const firstRaw = anchor + rawStep;
+                const isRebased = (nowTs > firstRaw && nowTs < endTs);
+
+                if (isRebased) {
+                    const span = Math.max(0, endTs - clampedNow);
+                    const step = span / (remaining - 1);
+                    slots.push({ ts: clampedNow, isLast: false, isRebased: true });
+                    for (let i = 1; i < remaining; i++) {
+                        const isLast = (i === remaining - 1);
+                        const ts = isLast ? endTs : Math.min(endTs, clampedNow + step * i);
+                        slots.push({ ts: ts, isLast: isLast, isRebased: false });
+                    }
+                    return { slots: slots, stepMs: step };
+                } else {
+                    for (let i = 0; i < remaining; i++) {
+                        const isLast = (i === remaining - 1);
+                        const ts = isLast ? endTs : Math.min(endTs, anchor + rawStep * (i + 1));
+                        slots.push({ ts: ts, isLast: isLast, isRebased: false });
+                    }
+                    return { slots: slots, stepMs: rawStep };
+                }
+            }
+
+            function render(forceScroll) {
+                const nowTs = Date.now();
+                const bounds = getCycleBounds(nowTs);
+                if (currentCycleEndTs !== bounds.endTs) {
+                    currentCycleEndTs = bounds.endTs;
+                    lastPlanKey = '';
+                    forceScroll = true;
+                }
+
+                // Toutes les cigarettes de la journée civile restent visibles,
+                // y compris celles enregistrées après la fin du cycle.
+                const dayRecords = getRecordsInRange(bounds.startTs, nowTs + 1);
+                lastSmokedGlobalTs = db.records.length ? db.records[db.records.length - 1].ts : 0;
+
+                const goal = Math.max(1, db.goal);
+                const smoked = dayRecords.length;
+                const remaining = bounds.closed ? 0 : Math.max(0, goal - smoked);
+                const overCount = dayRecords.filter(function (rec, idx) {
+                    return idx >= goal || rec.ts >= bounds.endTs;
+                }).length;
+                const ref = getMidnightToEnd(bounds.endTs, goal);
+                const cycleClock = formatClockMinute(db.cycleEndMinute);
+
+                document.getElementById('val-goal').textContent = String(goal);
+                document.getElementById('val-smoked').textContent = String(smoked);
+                document.getElementById('val-remaining').textContent = String(remaining);
+                document.getElementById('header-ref').textContent =
+                    goal > 1 ? ('Réf 00→' + cycleClock + ' : ' + formatDuration(ref.stepMs)) :
+                    ('Réf 00→' + cycleClock + ' : ' + formatDuration(bounds.endTs - ref.midnightTs));
+
+                const listEl = document.getElementById('timeline-list');
+                listEl.innerHTML = '';
+
+                dayRecords.forEach(function (rec, idx) {
+                    const isOver = idx >= goal || rec.ts >= bounds.endTs;
+                    const el = document.createElement('div');
+                    el.className = isOver ? 'slot over' : 'slot done';
+                    el.addEventListener('click', function () { openEditModal(rec, idx); });
+                    el.innerHTML =
+                        '<div class="slot-num">#' + String(idx + 1).padStart(2, '0') + '</div>' +
+                        '<div>' +
+                            '<div class="slot-time">' + formatTime(rec.ts) + '</div>' +
+                            '<div class="slot-sub">' + (isOver ? 'dépassement • toucher pour corriger' : 'validée • toucher pour corriger') + '</div>' +
+                        '</div>' +
+                        '<div class="slot-meta ' + (isOver ? '' : 'badge-done') + '">' +
+                            (isOver ? 'EXCÉDENT' : 'FUMÉE ✓') +
+                        '</div>';
+                    listEl.appendChild(el);
+                });
+
+                // Après l'heure de fin, le planning est clos jusqu'à minuit.
+                // Les cigarettes supplémentaires restent enregistrées et apparaissent en rouge.
+                if (bounds.closed || smoked >= goal) {
+                    nextTargetTs = null;
+                    document.getElementById('val-interval').textContent = '00h00';
+                    document.getElementById('ui-next').textContent = bounds.closed ? 'FIN' : 'ATTEINT';
+                    const msg = document.createElement('div');
+                    msg.className = 'empty-state' + (overCount > 0 ? ' over' : '');
+                    if (overCount > 0) msg.textContent = 'OBJECTIF DÉPASSÉ (+' + overCount + ')';
+                    else if (bounds.closed) msg.textContent = 'CYCLE TERMINÉ';
+                    else msg.textContent = 'OBJECTIF DU CYCLE ATTEINT';
+                    listEl.appendChild(msg);
+                    listEl.scrollTop = listEl.scrollHeight;
+                    tick();
+                    return;
+                }
+
+                const lastSmokedInCycle = smoked > 0 ? dayRecords[smoked - 1].ts : bounds.startTs;
+                const plan = computeSlots(smoked, remaining, lastSmokedInCycle, bounds.endTs, nowTs, goal);
+                nextTargetTs = plan.slots[0].ts;
+                document.getElementById('val-interval').textContent =
+                    remaining === 1 ? 'ANCRE' : formatDuration(plan.stepMs);
+                document.getElementById('ui-next').textContent = formatTime(nextTargetTs);
+
+                plan.slots.forEach(function (slot, i) {
+                    const isNext = (i === 0);
+                    const available = isNext && nowTs >= slot.ts;
+                    const el = document.createElement('div');
+                    el.className = 'slot' + (isNext ? (available ? ' next available' : ' next waiting') : '');
+                    let badge = '<span class="badge-wait">PLANIFIÉE</span>';
+                    if (slot.isLast) badge = '<span class="badge-wait">FIN ' + cycleClock + '</span>';
+                    if (isNext) badge = available
+                        ? '<span class="badge-next">DISPONIBLE</span>'
+                        : '<span style="color:#ff9f0a">EN ATTENTE</span>';
+                    const subText = slot.isLast
+                        ? 'dernière du cycle'
+                        : (slot.isRebased ? "recalculée à l'instant T" : ('pas ' + formatDuration(plan.stepMs)));
+                    el.innerHTML =
+                        '<div class="slot-num">#' + String(smoked + i + 1).padStart(2, '0') + '</div>' +
+                        '<div><div class="slot-time">' + formatTime(slot.ts) + '</div>' +
+                        '<div class="slot-sub">' + subText + '</div></div>' +
+                        '<div class="slot-meta">' + badge + '</div>';
+                    listEl.appendChild(el);
+                });
+
+                const planKey = bounds.endTs + '|' + goal + '|' + smoked + '|' +
+                    plan.slots.map(function (s) { return formatTime(s.ts); }).join(',');
+                if (forceScroll || planKey !== lastPlanKey) {
+                    const nextEl = listEl.querySelector('.slot.next');
+                    if (nextEl) listEl.scrollTop = Math.max(0, nextEl.offsetTop - listEl.offsetTop);
+                    lastPlanKey = planKey;
+                }
+                tick();
+            }
+
+            function tick() {
+                const nowTs = Date.now();
+                // Détecte aussi le passage à minuit : le nouveau jour démarre immédiatement.
+                if (currentCycleEndTs && getCycleBounds(nowTs).endTs !== currentCycleEndTs) {
+                    render(true);
+                    return;
+                }
+                if (currentCycleEndTs && nowTs >= currentCycleEndTs && nextTargetTs !== null) {
+                    render(true);
+                    return;
+                }
+                if (lastSmokedGlobalTs > 0) {
+                    const diff = Math.max(0, Math.floor((nowTs - lastSmokedGlobalTs) / 1000));
+                    const h = String(Math.floor(diff / 3600)).padStart(2, '0');
+                    const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+                    const s = String(diff % 60).padStart(2, '0');
+                    document.getElementById('ui-chrono').textContent = h + ':' + m + ':' + s;
+                } else {
+                    document.getElementById('ui-chrono').textContent = '00:00:00';
+                }
+
+                const hintEl = document.getElementById('ui-countdown');
+                if (nextTargetTs && nowTs >= nextTargetTs) {
+                    const nextCard = document.querySelector('.slot.next.waiting');
+                    if (nextCard) {
+                        nextCard.classList.remove('waiting');
+                        nextCard.classList.add('available');
+                        const badge = nextCard.querySelector('.slot-meta');
+                        if (badge) badge.innerHTML = '<span class="badge-next">DISPONIBLE</span>';
+                    }
+                }
+                if (nextTargetTs) {
+                    const remSec = Math.floor((nextTargetTs - nowTs) / 1000);
+                    if (remSec > 0) {
+                        const h = Math.floor(remSec / 3600);
+                        const m = String(Math.floor((remSec % 3600) / 60)).padStart(2, '0');
+                        const s = String(remSec % 60).padStart(2, '0');
+                        hintEl.textContent = 'DANS ' + (h > 0 ? h + 'H ' : '') + m + 'M ' + s + 'S';
+                        hintEl.style.color = 'var(--success)';
+                    } else {
+                        hintEl.textContent = 'CRÉNEAU ATTEINT';
+                        hintEl.style.color = 'var(--accent)';
+                    }
+                } else {
+                    hintEl.textContent = 'FIN DE CYCLE';
+                    hintEl.style.color = '#888';
+                }
+            }
+
+            /* --- Actions Modale Paramètres --- */
+            function openSettings() {
+                document.getElementById('input-goal').value = String(db.goal);
+                document.getElementById('input-cycle-end').value = formatClockMinute(db.cycleEndMinute);
+                document.getElementById('settings-modal').classList.add('open');
+            }
+            function closeSettings() {
+                document.getElementById('settings-modal').classList.remove('open');
+            }
+            function applyCycleEndChange() {
+                const value = document.getElementById('input-cycle-end').value;
+                if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+                    alert('Saisis une heure de fin de cycle valide.');
+                    document.getElementById('input-cycle-end').value = formatClockMinute(db.cycleEndMinute);
+                    return;
+                }
+                const parts = value.split(':').map(Number);
+                const nextMinute = parts[0] * 60 + parts[1];
+                if (nextMinute === db.cycleEndMinute) return;
+                const previous = db.cycleEndMinute;
+                db.cycleEndMinute = nextMinute;
+                if (!saveDB()) {
+                    db.cycleEndMinute = previous;
+                    document.getElementById('input-cycle-end').value = formatClockMinute(previous);
+                    return;
+                }
+                lastPlanKey = '';
+                updateCycleLabels();
+                render(true);
+            }
+
+            function saveSettings() {
+                const goalText = document.getElementById('input-goal').value.trim();
+                const endText = document.getElementById('input-cycle-end').value;
+                if (!/^\d+$/.test(goalText)) {
+                    alert('L’objectif doit être un nombre entier compris entre 1 et 100.');
+                    return;
+                }
+                const goal = Number(goalText);
+                if (!Number.isInteger(goal) || goal < 1 || goal > MAX_GOAL) {
+                    alert('L’objectif doit être compris entre 1 et 100.');
+                    return;
+                }
+                if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(endText)) {
+                    alert('Saisis une heure de fin de cycle valide.');
+                    return;
+                }
+                const parts = endText.split(':').map(Number);
+                const previous = { goal: db.goal, cycleEndMinute: db.cycleEndMinute };
+                db.goal = goal;
+                db.cycleEndMinute = parts[0] * 60 + parts[1];
+                if (!saveDB()) {
+                    db.goal = previous.goal;
+                    db.cycleEndMinute = previous.cycleEndMinute;
+                    return;
+                }
+                closeSettings();
+                lastPlanKey = '';
+                updateCycleLabels();
+                render(true);
+            }
+
+            /* --- Actions Modale Correction --- */
+            function openEditModal(rec, idx) {
+                const nowTs = Date.now();
+                const bounds = getCycleBounds(nowTs);
+                editBounds = { startTs: bounds.startTs, endTs: nowTs + 1, maxTs: nowTs };
+                editingId = rec.id;
+                document.getElementById('edit-title').textContent = 'Corriger #' + String(idx + 1).padStart(2, '0');
+                document.getElementById('input-edit-time').value = formatTime(rec.ts);
+                document.getElementById('edit-hint').textContent =
+                    'Plage : 00:00 → ' + formatTime(editBounds.maxTs);
+                document.getElementById('edit-modal').classList.add('open');
+            }
+            function closeEditModal() {
+                editingId = null;
+                document.getElementById('edit-modal').classList.remove('open');
+            }
+            function shiftEdit(deltaMin) {
+                const input = document.getElementById('input-edit-time');
+                const rec = db.records.find(function (r) { return r.id === editingId; });
+                const baseTs = rec ? rec.ts : Date.now();
+                const parts = (input.value || formatTime(baseTs)).split(':');
+                const h = parseInt(parts[0], 10);
+                const m = parseInt(parts[1], 10);
+                if (!Number.isFinite(h) || !Number.isFinite(m)) return;
+
+                const d = new Date(baseTs);
+                d.setHours(h, m + deltaMin, 0, 0);
+                const clamped = Math.max(editBounds.startTs, Math.min(editBounds.maxTs, d.getTime()));
+                input.value = formatTime(clamped);
+            }
+            function saveEdit() {
+                if (!editingId) return;
+                const val = document.getElementById('input-edit-time').value;
+                if (!val || val.indexOf(':') === -1) return;
+                const parts = val.split(':');
+                const h = parseInt(parts[0], 10);
+                const m = parseInt(parts[1], 10);
+                if (!Number.isFinite(h) || !Number.isFinite(m)) return;
+
+                const nowTs = Date.now();
+                const bounds = getCycleBounds(nowTs);
+                const chosenDate = new Date(bounds.startTs);
+                chosenDate.setHours(h, m, 0, 0);
+                const chosenTs = chosenDate.getTime();
+                if (chosenDate.getHours() !== h || chosenDate.getMinutes() !== m ||
+                    chosenTs < bounds.startTs || chosenTs > nowTs) {
+                    alert('Choisis une heure valide comprise entre minuit et maintenant.');
+                    return;
+                }
+
+                const idx = db.records.findIndex(function (r) { return r.id === editingId; });
+                if (idx !== -1) {
+                    const previousTs = db.records[idx].ts;
+                    db.records[idx].ts = chosenTs;
+                    if (!saveDB()) {
+                        db.records[idx].ts = previousTs;
+                        return;
+                    }
+                }
+                closeEditModal();
+                lastPlanKey = '';
+                render(true);
+            }
+            function deleteEdit() {
+                if (!editingId) return;
+                const previousRecords = db.records;
+                db.records = db.records.filter(function (r) { return r.id !== editingId; });
+                if (!saveDB()) {
+                    db.records = previousRecords;
+                    return;
+                }
+                closeEditModal();
+                lastPlanKey = '';
+                render(true);
+            }
+
+            /* --- Liaison des événements --- */
+            document.getElementById('btn-settings').addEventListener('click', openSettings);
+            document.getElementById('btn-settings-cancel').addEventListener('click', closeSettings);
+            document.getElementById('btn-settings-save').addEventListener('click', saveSettings);
+            document.getElementById('input-cycle-end').addEventListener('change', applyCycleEndChange);
+            document.getElementById('btn-export').addEventListener('click', exportData);
+            document.getElementById('btn-import').addEventListener('click', function () {
+                document.getElementById('input-import-file').click();
+            });
+            document.getElementById('input-import-file').addEventListener('change', function (e) {
+                const file = e.target.files && e.target.files[0];
+                importData(file);
+                e.target.value = '';
+            });
+            document.getElementById('settings-modal').addEventListener('click', function (e) {
+                if (e.target.id === 'settings-modal') closeSettings();
+            });
+            document.getElementById('input-goal').addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') saveSettings();
+                if (e.key === 'Escape') closeSettings();
+            });
+
+            document.getElementById('btn-log').addEventListener('click', function () {
+                const ts = Date.now();
+                const record = { id: makeId(ts), ts: ts };
+                db.records.push(record);
+                if (!saveDB()) {
+                    db.records = db.records.filter(function (r) { return r.id !== record.id; });
+                    return;
+                }
+                lastPlanKey = '';
+                render(true);
+            });
+
+            document.getElementById('btn-edit-cancel').addEventListener('click', closeEditModal);
+            document.getElementById('btn-edit-save').addEventListener('click', saveEdit);
+            document.getElementById('btn-edit-delete').addEventListener('click', deleteEdit);
+            document.getElementById('edit-modal').addEventListener('click', function (e) {
+                if (e.target.id === 'edit-modal') closeEditModal();
+            });
+            document.querySelectorAll('.shift-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    shiftEdit(parseInt(btn.getAttribute('data-shift'), 10));
+                });
+            });
+
+            window.addEventListener('storage', function (e) {
+                if (e.key === STORAGE_KEY) {
+                    loadDB();
+                    render(true);
+                }
+            });
+
+            loadDB();
+            updateCycleLabels();
+            render(true);
+            setInterval(tick, 1000);
+            setInterval(function () { render(false); }, 60000);
+        })();
+    </script>
+</body>
+</html>
