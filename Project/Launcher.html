@@ -1,0 +1,1635 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>NEURO LAUNCHER</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* ==========================================================================
+           CHARTE GRAPHIQUE NEURO_STIM & VARIABLES
+           ========================================================================== */
+        :root {
+            --bg: #050505;
+            --panel: #0a0a0c;
+            --panel-elevated: #111115;
+            --accent: #4deeea;
+            --accent-dim: rgba(77, 238, 234, 0.14);
+            --accent-glow: rgba(77, 238, 234, 0.35);
+            --danger: #ff2d55;
+            --danger-dim: rgba(255, 45, 85, 0.15);
+            --success: #00ffa3;
+            --border: #1a1a1c;
+            --border-light: #2a2a30;
+            --text: #ffffff;
+            --text-muted: #8a8a95;
+            --radius: 14px;
+            --radius-sm: 10px;
+            --safe-top: max(16px, env(safe-area-inset-top));
+            --safe-right: max(16px, env(safe-area-inset-right));
+            --safe-bottom: max(16px, env(safe-area-inset-bottom));
+            --safe-left: max(16px, env(safe-area-inset-left));
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: var(--bg);
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            position: relative;
+        }
+
+        /* ==========================================================================
+           BOUTON PARAMÈTRES DISCRET (EN HAUT À DROITE)
+           ========================================================================== */
+        #btn-settings {
+            position: fixed;
+            top: var(--safe-top);
+            right: var(--safe-right);
+            z-index: 50;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(10, 10, 12, 0.45);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.25s ease;
+        }
+
+        #btn-settings:hover, #btn-settings:active {
+            color: var(--accent);
+            border-color: var(--accent);
+            background: rgba(10, 10, 12, 0.85);
+            box-shadow: 0 0 14px var(--accent-glow);
+            transform: rotate(30deg);
+        }
+
+        #btn-settings svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        /* Indicateur discret quand le mode édition est actif */
+        body.edit-mode #btn-settings {
+            color: var(--accent);
+            border-color: var(--accent);
+            box-shadow: 0 0 12px var(--accent-glow);
+        }
+
+        /* ==========================================================================
+           GRILLE PRINCIPALE PLEIN ÉCRAN (RÉPARTITION AUTOMATIQUE)
+           ========================================================================== */
+        #launcher-grid {
+            width: 100%;
+            height: 100%;
+            padding: calc(var(--safe-top) + 28px) var(--safe-right) var(--safe-bottom) var(--safe-left);
+            display: grid;
+            align-items: center;
+            justify-items: center;
+            overflow: hidden;
+        }
+
+        .shortcut-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            color: var(--text);
+            cursor: pointer;
+            width: 100%;
+            max-width: 140px;
+            padding: 6px;
+            position: relative;
+            transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+            outline: none;
+        }
+
+        .shortcut-item:hover {
+            transform: translateY(-4px) scale(1.04);
+        }
+
+        .shortcut-item:active {
+            transform: scale(0.94);
+        }
+
+        .shortcut-icon-wrap {
+            width: var(--icon-size, 64px);
+            height: var(--icon-size, 64px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            margin-bottom: 8px;
+            transition: filter 0.25s ease;
+        }
+
+        .shortcut-item:hover .shortcut-icon-wrap {
+            filter: drop-shadow(0 0 12px var(--accent-glow));
+        }
+
+        .shortcut-icon-wrap svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+        }
+
+        .shortcut-icon-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 18%;
+            filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+        }
+
+        /* Badge discret affiché uniquement en mode édition */
+        .edit-badge {
+            display: none;
+            position: absolute;
+            top: -6px;
+            right: -6px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--panel);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+            z-index: 2;
+        }
+
+        .edit-badge svg {
+            width: 12px;
+            height: 12px;
+            filter: none;
+        }
+
+        body.edit-mode .edit-badge {
+            display: flex;
+        }
+
+        body.edit-mode .shortcut-item {
+            animation: neuroPulse 2.4s infinite ease-in-out;
+        }
+
+        @keyframes neuroPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(0.97); }
+        }
+
+        .shortcut-name {
+            font-size: var(--label-size, 0.8rem);
+            font-weight: 500;
+            text-align: center;
+            line-height: 1.25;
+            max-width: 100%;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            word-break: break-word;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.75);
+            letter-spacing: 0.2px;
+        }
+
+        /* ==========================================================================
+           MODALES (STYLE NEURO_STIM)
+           ========================================================================== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.78);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: 100;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            opacity: 0;
+            transition: opacity 0.22s ease;
+        }
+
+        .modal-overlay.open {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 460px;
+            max-height: 90dvh;
+            background: var(--panel);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(77, 238, 234, 0.06);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transform: translateY(12px) scale(0.98);
+            transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .modal-overlay.open .modal-card {
+            transform: translateY(0) scale(1);
+        }
+
+        .modal-header {
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-title {
+            font-size: 0.95rem;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: var(--accent);
+        }
+
+        .modal-close {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .modal-close:hover {
+            color: var(--text);
+            background: var(--panel-elevated);
+            border-color: var(--border-light);
+        }
+
+        .modal-body {
+            padding: 20px 22px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .modal-body::-webkit-scrollbar {
+            width: 5px;
+        }
+        .modal-body::-webkit-scrollbar-thumb {
+            background: var(--border-light);
+            border-radius: 4px;
+        }
+
+        .modal-footer {
+            padding: 14px 22px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            background: rgba(5, 5, 5, 0.5);
+        }
+
+        /* ==========================================================================
+           FORMULAIRES & CONTRÔLES
+           ========================================================================== */
+        .section-block {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .section-block:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .section-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        input[type="text"],
+        input[type="url"] {
+            width: 100%;
+            padding: 12px 14px;
+            background: var(--panel-elevated);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-sm);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.9rem;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            user-select: text;
+        }
+
+        input[type="text"]:focus,
+        input[type="url"]:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-dim);
+        }
+
+        .btn {
+            padding: 11px 16px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-light);
+            background: var(--panel-elevated);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .btn:active {
+            transform: scale(0.97);
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #050505;
+        }
+
+        .btn-primary:hover {
+            background: #6bf3ef;
+            color: #050505;
+            box-shadow: 0 0 16px var(--accent-glow);
+        }
+
+        .btn-danger {
+            background: var(--danger-dim);
+            border-color: rgba(255, 45, 85, 0.4);
+            color: var(--danger);
+        }
+
+        .btn-danger:hover {
+            background: var(--danger);
+            color: #fff;
+            border-color: var(--danger);
+        }
+
+        .btn-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        /* Switch Toggle */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            background: var(--panel-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+        }
+
+        .toggle-row span {
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        .switch {
+            position: relative;
+            width: 42px;
+            height: 24px;
+            background: #222;
+            border-radius: 20px;
+            border: 1px solid var(--border-light);
+            transition: background 0.25s;
+            flex-shrink: 0;
+        }
+
+        .switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #888;
+            transition: transform 0.25s, background 0.25s;
+        }
+
+        .toggle-row.active .switch {
+            background: var(--accent-dim);
+            border-color: var(--accent);
+        }
+
+        .toggle-row.active .switch::after {
+            transform: translateX(18px);
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+        }
+
+        /* Sélecteur de couleur */
+        .color-picker-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--panel-elevated);
+            border: 1px solid var(--border-light);
+            border-radius: var(--radius-sm);
+            padding: 6px 12px;
+        }
+
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 34px;
+            height: 30px;
+            background: transparent;
+            cursor: pointer;
+            padding: 0;
+        }
+
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch {
+            border: 1px solid var(--border-light);
+            border-radius: 6px;
+        }
+
+        /* ==========================================================================
+           SÉLECTEUR D'ICÔNE (3 ONGLETS)
+           ========================================================================== */
+        .icon-preview-bar {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px;
+            background: var(--panel-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .icon-preview-box {
+            width: 54px;
+            height: 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .icon-preview-box svg,
+        .icon-preview-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: 14%;
+        }
+
+        .tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4px;
+            background: #08080a;
+            padding: 4px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+        }
+
+        .tab-btn {
+            padding: 8px 6px;
+            border: none;
+            border-radius: 7px;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background: var(--panel-elevated);
+            color: var(--accent);
+            border: 1px solid rgba(77, 238, 234, 0.25);
+        }
+
+        .tab-panel {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .tab-panel.active {
+            display: flex;
+        }
+
+        .svg-library-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+            max-height: 180px;
+            overflow-y: auto;
+            padding: 4px;
+        }
+
+        .svg-lib-item {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px;
+            border-radius: 10px;
+            background: var(--panel-elevated);
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.18s;
+        }
+
+        .svg-lib-item:hover {
+            border-color: var(--accent);
+            background: var(--accent-dim);
+        }
+
+        .svg-lib-item.selected {
+            border-color: var(--accent);
+            background: var(--accent-dim);
+            box-shadow: 0 0 10px var(--accent-dim);
+        }
+
+        .svg-lib-item svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .status-text {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            min-height: 18px;
+        }
+
+        .status-text.error { color: var(--danger); }
+        .status-text.success { color: var(--success); }
+
+        /* ==========================================================================
+           TOAST DE FEEDBACK
+           ========================================================================== */
+        #toast {
+            position: fixed;
+            bottom: max(20px, var(--safe-bottom));
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: rgba(15, 15, 18, 0.92);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border-light);
+            color: var(--text);
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            z-index: 300;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.25s ease;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+            white-space: nowrap;
+        }
+
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        #toast.error { border-color: var(--danger); color: var(--danger); }
+        #toast.success { border-color: var(--success); color: var(--success); }
+
+        @media (max-width: 480px) {
+            .svg-library-grid {
+                grid-template-columns: repeat(5, 1fr);
+            }
+            .modal-card {
+                max-height: 92dvh;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Bouton Paramètres discret en haut à droite -->
+    <button id="btn-settings" aria-label="Paramètres" title="Paramètres">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+    </button>
+
+    <!-- Grille principale des raccourcis (AUCUN titre, logo, horloge ou widget) -->
+    <main id="launcher-grid" aria-label="Raccourcis"></main>
+
+    <!-- Modale des Paramètres -->
+    <div id="modal-settings" class="modal-overlay" role="dialog" aria-modal="true">
+        <div class="modal-card">
+            <div class="modal-header">
+                <span class="modal-title">Paramètres</span>
+                <button class="modal-close" data-close="modal-settings" aria-label="Fermer">✕</button>
+            </div>
+            <div class="modal-body">
+                <!-- Actions principales -->
+                <div class="section-block">
+                    <button id="btn-open-add" class="btn btn-primary" style="width:100%;">
+                        <span>＋</span> Ajouter un raccourci
+                    </button>
+                    <div id="toggle-edit-mode" class="toggle-row">
+                        <span>Mode édition (clic direct pour modifier)</span>
+                        <div class="switch"></div>
+                    </div>
+                </div>
+
+                <!-- Fond d'écran -->
+                <div class="section-block">
+                    <span class="section-label">Fond d'écran général</span>
+                    <div class="btn-row">
+                        <div class="color-picker-wrap">
+                            <input type="color" id="bg-color-input" value="#050505" aria-label="Couleur de fond">
+                            <span id="bg-color-hex" style="font-size:0.8rem; color:var(--text-muted);">#050505</span>
+                        </div>
+                        <button id="btn-bg-image" class="btn">Image locale</button>
+                    </div>
+                    <input type="file" id="bg-image-input" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+                    <button id="btn-bg-reset" class="btn" style="font-size:0.78rem; padding:8px;">Réinitialiser (#050505)</button>
+                </div>
+
+                <!-- Sauvegarde JSON -->
+                <div class="section-block">
+                    <span class="section-label">Sauvegarde &amp; Restauration</span>
+                    <div class="btn-row">
+                        <button id="btn-export-json" class="btn">Exporter en JSON</button>
+                        <button id="btn-import-json" class="btn">Importer un JSON</button>
+                    </div>
+                    <input type="file" id="import-json-input" accept="application/json,.json" hidden>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Ajout / Modification d'un raccourci -->
+    <div id="modal-shortcut" class="modal-overlay" role="dialog" aria-modal="true">
+        <div class="modal-card">
+            <div class="modal-header">
+                <span id="shortcut-modal-title" class="modal-title">Nouveau raccourci</span>
+                <button class="modal-close" data-close="modal-shortcut" aria-label="Fermer">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="section-label" for="sc-name">Nom affiché</label>
+                    <input type="text" id="sc-name" placeholder="Ex: YouTube" maxlength="40" autocomplete="off">
+                </div>
+
+                <div class="form-group">
+                    <label class="section-label" for="sc-url">Adresse URL (http:// ou https://)</label>
+                    <input type="url" id="sc-url" placeholder="https://www.youtube.com" autocomplete="off">
+                </div>
+
+                <!-- Aperçu de l'icône -->
+                <div class="icon-preview-bar">
+                    <div class="icon-preview-box" id="sc-icon-preview"></div>
+                    <div style="display:flex; flex-direction:column; gap:2px;">
+                        <span class="section-label">Aperçu de l'icône</span>
+                        <span id="sc-icon-source-label" style="font-size:0.78rem; color:var(--accent);">Bibliothèque SVG</span>
+                    </div>
+                </div>
+
+                <!-- Onglets des 3 sources d'icônes -->
+                <div class="tabs">
+                    <button type="button" class="tab-btn active" data-tab="tab-svg">Bibliothèque</button>
+                    <button type="button" class="tab-btn" data-tab="tab-upload">Image locale</button>
+                    <button type="button" class="tab-btn" data-tab="tab-favicon">Favicon auto</button>
+                </div>
+
+                <!-- Source 1 : Bibliothèque SVG -->
+                <div id="tab-svg" class="tab-panel active">
+                    <div id="svg-library" class="svg-library-grid"></div>
+                </div>
+
+                <!-- Source 2 : Importation image locale -->
+                <div id="tab-upload" class="tab-panel">
+                    <button type="button" id="btn-upload-icon" class="btn" style="width:100%;">
+                        Choisir une image (PNG, SVG, WebP, JPEG)
+                    </button>
+                    <input type="file" id="sc-icon-file" accept="image/png,image/svg+xml,image/webp,image/jpeg" hidden>
+                    <span class="status-text" id="upload-status">Taille maximale recommandée : 2 Mo.</span>
+                </div>
+
+                <!-- Source 3 : Récupération Favicon -->
+                <div id="tab-favicon" class="tab-panel">
+                    <button type="button" id="btn-fetch-favicon" class="btn" style="width:100%;">
+                        Récupérer le favicon du site
+                    </button>
+                    <span class="status-text" id="favicon-status">Saisissez une URL valide puis cliquez ci-dessus.</span>
+                </div>
+            </div>
+            <div class="modal-footer" style="justify-content: space-between;">
+                <button type="button" id="btn-delete-shortcut" class="btn btn-danger" style="display:none;">Supprimer</button>
+                <div style="display:flex; gap:10px; margin-left:auto;">
+                    <button type="button" class="btn" data-close="modal-shortcut">Annuler</button>
+                    <button type="button" id="btn-save-shortcut" class="btn btn-primary">Enregistrer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale de confirmation personnalisée (sans alert/confirm natifs) -->
+    <div id="modal-confirm" class="modal-overlay" role="dialog" aria-modal="true" style="z-index: 200;">
+        <div class="modal-card" style="max-width: 380px;">
+            <div class="modal-header">
+                <span class="modal-title" id="confirm-title">Confirmation</span>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-message" style="font-size:0.9rem; line-height:1.5; color:var(--text);"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn" id="confirm-cancel">Annuler</button>
+                <button type="button" class="btn btn-danger" id="confirm-ok">Confirmer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+    'use strict';
+
+    /* ==========================================================================
+       1. BIBLIOTHÈQUE INTÉGRÉE D'ICÔNES VECTORIELLES SVG (24 icônes hors-ligne)
+       ========================================================================== */
+    const SVG_ICONS = [
+        { id: 'globe', name: 'Web', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>` },
+        { id: 'search', name: 'Recherche', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>` },
+        { id: 'compass', name: 'Navigation', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" stroke="#ffffff"/></svg>` },
+        { id: 'video', name: 'Vidéo', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="4"/><polygon points="10 9 15 12 10 15 10 9" fill="#4deeea"/></svg>` },
+        { id: 'music', name: 'Musique', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3" stroke="#ffffff"/><circle cx="18" cy="16" r="3" stroke="#ffffff"/></svg>` },
+        { id: 'mail', name: 'Mail', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" stroke="#ffffff"/></svg>` },
+        { id: 'chat', name: 'Chat', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8M8 14h4" stroke="#ffffff"/></svg>` },
+        { id: 'phone', name: 'Comm', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.34 1.77.65 2.61a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.84.31 1.71.53 2.61.65A2 2 0 0 1 22 16.92z"/></svg>` },
+        { id: 'users', name: 'Social', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="#ffffff"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>` },
+        { id: 'book', name: 'Savoir', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6" stroke="#ffffff"/></svg>` },
+        { id: 'code', name: 'Code', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20" stroke="#ffffff"/></svg>` },
+        { id: 'cloud', name: 'Cloud', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>` },
+        { id: 'cart', name: 'Boutique', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1" stroke="#ffffff"/><circle cx="20" cy="21" r="1" stroke="#ffffff"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>` },
+        { id: 'news', name: 'Actus', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M10 6h8M10 10h8M10 14h4" stroke="#ffffff"/></svg>` },
+        { id: 'photo', name: 'Photos', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5" stroke="#ffffff"/><polyline points="21 15 16 10 5 21"/></svg>` },
+        { id: 'calendar', name: 'Agenda', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10" stroke="#ffffff"/></svg>` },
+        { id: 'notes', name: 'Notes', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13" stroke="#ffffff"/><line x1="8" y1="17" x2="13" y2="17" stroke="#ffffff"/></svg>` },
+        { id: 'wallet', name: 'Finance', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M16 12h2" stroke="#ffffff"/><line x1="2" y1="10" x2="22" y2="10"/></svg>` },
+        { id: 'gamepad', name: 'Jeux', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="5"/><line x1="6" y1="12" x2="10" y2="12" stroke="#ffffff"/><line x1="8" y1="10" x2="8" y2="14" stroke="#ffffff"/><circle cx="15" cy="11" r="1" fill="#ffffff"/><circle cx="18" cy="13" r="1" fill="#ffffff"/></svg>` },
+        { id: 'home', name: 'Maison', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" stroke="#ffffff"/></svg>` },
+        { id: 'star', name: 'Favori', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>` },
+        { id: 'tool', name: 'Outils', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>` },
+        { id: 'shield', name: 'Sécurité', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4" stroke="#ffffff"/></svg>` },
+        { id: 'heart', name: 'Cœur', svg: `<svg viewBox="0 0 24 24" fill="none" stroke="#4deeea" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>` }
+    ];
+
+    const DEFAULT_SHORTCUTS = [
+        { id: 'sc_google', name: 'Google', url: 'https://www.google.com', iconType: 'svg', iconData: 'search', order: 0 },
+        { id: 'sc_youtube', name: 'YouTube', url: 'https://www.youtube.com', iconType: 'svg', iconData: 'video', order: 1 },
+        { id: 'sc_wiki', name: 'Wikipédia', url: 'https://fr.wikipedia.org', iconType: 'svg', iconData: 'book', order: 2 }
+    ];
+
+    const DB_NAME = 'NeuroLauncherDB';
+    const DB_VERSION = 1;
+    const BACKUP_FORMAT_ID = 'NEURO_LAUNCHER_BACKUP';
+    const BACKUP_VERSION = 1;
+
+    /* ==========================================================================
+       2. ÉTAT DE L'APPLICATION
+       ========================================================================== */
+    let db = null;
+    let shortcuts = [];
+    let settings = {
+        bgMode: 'color', // 'color' | 'image'
+        bgColor: '#050505',
+        bgImage: null,
+        editMode: false
+    };
+
+    // État temporaire de la modale raccourci
+    let editingShortcutId = null;
+    let draftIcon = { type: 'svg', data: 'globe' };
+    let toastTimer = null;
+
+    /* ==========================================================================
+       3. UTILITAIRES (SÉCURITÉ, VALIDATION, UI)
+       ========================================================================== */
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str ?? '';
+        return div.innerHTML;
+    }
+
+    function isValidUrl(url) {
+        try {
+            const parsed = new URL(url.trim());
+            return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+        } catch {
+            return false;
+        }
+    }
+
+    function getSvgById(id) {
+        const found = SVG_ICONS.find(i => i.id === id) || SVG_ICONS[0];
+        return found.svg;
+    }
+
+    function showToast(msg, type = 'info') {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.className = 'show ' + type;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.className = '';
+        }, 2800);
+    }
+
+    function openModal(id) {
+        document.getElementById(id).classList.add('open');
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+    }
+
+    function showConfirm(title, message) {
+        return new Promise((resolve) => {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            openModal('modal-confirm');
+
+            const btnOk = document.getElementById('confirm-ok');
+            const btnCancel = document.getElementById('confirm-cancel');
+
+            const cleanup = (result) => {
+                btnOk.removeEventListener('click', onOk);
+                btnCancel.removeEventListener('click', onCancel);
+                closeModal('modal-confirm');
+                resolve(result);
+            };
+            const onOk = () => cleanup(true);
+            const onCancel = () => cleanup(false);
+
+            btnOk.addEventListener('click', onOk);
+            btnCancel.addEventListener('click', onCancel);
+        });
+    }
+
+    /* ==========================================================================
+       4. INDEXEDDB (TOTALEMENT INDÉPENDANT)
+       ========================================================================== */
+    function initDB() {
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+                const database = e.target.result;
+                if (!database.objectStoreNames.contains('shortcuts')) {
+                    database.createObjectStore('shortcuts', { keyPath: 'id' });
+                }
+                if (!database.objectStoreNames.contains('settings')) {
+                    database.createObjectStore('settings', { keyPath: 'key' });
+                }
+            };
+            req.onsuccess = () => {
+                db = req.result;
+                resolve(db);
+            };
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    function dbGetAll(storeName) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readonly');
+            const req = tx.objectStore(storeName).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    function dbPut(storeName, value) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite');
+            const req = tx.objectStore(storeName).put(value);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    function dbDelete(storeName, key) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite');
+            const req = tx.objectStore(storeName).delete(key);
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    function dbClear(storeName) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(storeName, 'readwrite');
+            const req = tx.objectStore(storeName).clear();
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+        });
+    }
+
+    async function loadState() {
+        const storedSettings = await dbGetAll('settings');
+        const map = {};
+        storedSettings.forEach(s => { map[s.key] = s.value; });
+
+        if (map.bgMode) settings.bgMode = map.bgMode;
+        if (map.bgColor) settings.bgColor = map.bgColor;
+        if (map.bgImage !== undefined) settings.bgImage = map.bgImage;
+        if (typeof map.editMode === 'boolean') settings.editMode = map.editMode;
+
+        const storedShortcuts = await dbGetAll('shortcuts');
+        const initialized = map.initialized === true;
+
+        if (!initialized && storedShortcuts.length === 0) {
+            // Premier lancement : précharger 3 raccourcis par défaut
+            shortcuts = DEFAULT_SHORTCUTS.map(s => ({ ...s }));
+            for (const sc of shortcuts) {
+                await dbPut('shortcuts', sc);
+            }
+            await dbPut('settings', { key: 'initialized', value: true });
+        } else {
+            shortcuts = storedShortcuts.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        }
+
+        applyBackground();
+        applyEditModeUI();
+        renderGrid();
+    }
+
+    async function saveSetting(key, value) {
+        settings[key] = value;
+        await dbPut('settings', { key, value });
+    }
+
+    /* ==========================================================================
+       5. FOND D'ÉCRAN & MODE ÉDITION
+       ========================================================================== */
+    function applyBackground() {
+        const body = document.body;
+        if (settings.bgMode === 'image' && settings.bgImage) {
+            body.style.backgroundImage = `url("${settings.bgImage}")`;
+            body.style.backgroundColor = settings.bgColor || '#050505';
+        } else {
+            body.style.backgroundImage = 'none';
+            body.style.backgroundColor = settings.bgColor || '#050505';
+        }
+        document.getElementById('bg-color-input').value = settings.bgColor || '#050505';
+        document.getElementById('bg-color-hex').textContent = (settings.bgColor || '#050505').toUpperCase();
+    }
+
+    function applyEditModeUI() {
+        document.body.classList.toggle('edit-mode', settings.editMode);
+        document.getElementById('toggle-edit-mode').classList.toggle('active', settings.editMode);
+    }
+
+    /* ==========================================================================
+       6. CALCUL DYNAMIQUE & RENDU DE LA GRILLE ÉQUILIBRÉE
+       ========================================================================== */
+    function computeOptimalGrid(count, width, height) {
+        if (count <= 0) return { cols: 1, rows: 1, iconSize: 64, labelSize: 13 };
+
+        const aspect = width / Math.max(height, 1);
+        let bestCols = 1;
+        let bestRows = count;
+        let bestScore = Infinity;
+
+        for (let cols = 1; cols <= count; cols++) {
+            const rows = Math.ceil(count / cols);
+            const cellAspect = (width / cols) / (height / rows);
+            // Pénaliser les cellules trop étirées et les lignes presque vides
+            const emptySlots = (cols * rows) - count;
+            const ratioDiff = Math.abs(Math.log(cellAspect));
+            const score = ratioDiff + (emptySlots * 0.18);
+            if (score < bestScore) {
+                bestScore = score;
+                bestCols = cols;
+                bestRows = rows;
+            }
+        }
+
+        // Ajustement subtil si grand écran paysage avec peu d'éléments
+        if (count <= 3 && aspect > 1.2) {
+            bestCols = count;
+            bestRows = 1;
+        }
+
+        const cellW = width / bestCols;
+        const cellH = height / bestRows;
+        const minDim = Math.min(cellW, cellH);
+
+        // Taille d'icône fluide entre 48px et 96px selon l'espace disponible
+        const iconSize = Math.round(Math.max(48, Math.min(96, minDim * 0.42)));
+        const labelSize = Math.round(Math.max(11, Math.min(15, iconSize * 0.19)));
+
+        return { cols: bestCols, rows: bestRows, iconSize, labelSize };
+    }
+
+    function renderGrid() {
+        const grid = document.getElementById('launcher-grid');
+        const rect = grid.getBoundingClientRect();
+        const style = getComputedStyle(grid);
+        const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        const availW = Math.max(100, (rect.width || window.innerWidth) - padX);
+        const availH = Math.max(100, (rect.height || window.innerHeight) - padY);
+
+        const { cols, rows, iconSize, labelSize } = computeOptimalGrid(shortcuts.length, availW, availH);
+
+        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        grid.style.setProperty('--icon-size', `${iconSize}px`);
+        grid.style.setProperty('--label-size', `${labelSize}px`);
+
+        grid.innerHTML = '';
+
+        const editPencilSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+
+        shortcuts.forEach((sc) => {
+            const a = document.createElement('a');
+            a.className = 'shortcut-item';
+            a.href = isValidUrl(sc.url) ? sc.url : '#';
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.setAttribute('aria-label', sc.name);
+
+            const wrap = document.createElement('div');
+            wrap.className = 'shortcut-icon-wrap';
+
+            if (sc.iconType === 'image' || sc.iconType === 'favicon') {
+                const img = document.createElement('img');
+                img.src = sc.iconData;
+                img.alt = sc.name;
+                img.draggable = false;
+                img.onerror = () => {
+                    wrap.innerHTML = getSvgById('globe');
+                    const badge = document.createElement('span');
+                    badge.className = 'edit-badge';
+                    badge.innerHTML = editPencilSvg;
+                    wrap.appendChild(badge);
+                };
+                wrap.appendChild(img);
+            } else {
+                wrap.innerHTML = getSvgById(sc.iconData);
+            }
+
+            const badge = document.createElement('span');
+            badge.className = 'edit-badge';
+            badge.innerHTML = editPencilSvg;
+            wrap.appendChild(badge);
+
+            const name = document.createElement('div');
+            name.className = 'shortcut-name';
+            name.textContent = sc.name;
+
+            a.appendChild(wrap);
+            a.appendChild(name);
+
+            // Gestion appui long (500ms) + clic droit + mode édition
+            let pressTimer = null;
+            let longPressed = false;
+
+            const startPress = () => {
+                longPressed = false;
+                clearTimeout(pressTimer);
+                pressTimer = setTimeout(() => {
+                    longPressed = true;
+                    openShortcutModal(sc);
+                }, 500);
+            };
+
+            const cancelPress = () => {
+                clearTimeout(pressTimer);
+            };
+
+            a.addEventListener('pointerdown', startPress);
+            a.addEventListener('pointerup', cancelPress);
+            a.addEventListener('pointerleave', cancelPress);
+            a.addEventListener('pointercancel', cancelPress);
+
+            a.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                cancelPress();
+                openShortcutModal(sc);
+            });
+
+            a.addEventListener('click', (e) => {
+                if (longPressed || settings.editMode) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!longPressed) openShortcutModal(sc);
+                }
+            });
+
+            grid.appendChild(a);
+        });
+    }
+
+    /* ==========================================================================
+       7. MODALE RACCOURCI & SYSTÈME D'ICÔNES (3 SOURCES)
+       ========================================================================== */
+    function renderSvgLibrary() {
+        const container = document.getElementById('svg-library');
+        container.innerHTML = '';
+        SVG_ICONS.forEach(icon => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'svg-lib-item' + (draftIcon.type === 'svg' && draftIcon.data === icon.id ? ' selected' : '');
+            btn.title = icon.name;
+            btn.innerHTML = icon.svg;
+            btn.addEventListener('click', () => {
+                draftIcon = { type: 'svg', data: icon.id };
+                updateIconPreview();
+                renderSvgLibrary();
+            });
+            container.appendChild(btn);
+        });
+    }
+
+    function updateIconPreview() {
+        const box = document.getElementById('sc-icon-preview');
+        const label = document.getElementById('sc-icon-source-label');
+        box.innerHTML = '';
+
+        if (draftIcon.type === 'svg') {
+            box.innerHTML = getSvgById(draftIcon.data);
+            label.textContent = 'Bibliothèque SVG intégrée';
+        } else if (draftIcon.type === 'image') {
+            const img = document.createElement('img');
+            img.src = draftIcon.data;
+            img.alt = 'Aperçu';
+            box.appendChild(img);
+            label.textContent = 'Image personnelle (Base64)';
+        } else if (draftIcon.type === 'favicon') {
+            const img = document.createElement('img');
+            img.src = draftIcon.data;
+            img.alt = 'Favicon';
+            img.onerror = () => {
+                draftIcon = { type: 'svg', data: 'globe' };
+                updateIconPreview();
+            };
+            box.appendChild(img);
+            label.textContent = 'Favicon automatique';
+        }
+    }
+
+    function switchIconTab(tabId) {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === tabId);
+        });
+        document.querySelectorAll('.tab-panel').forEach(p => {
+            p.classList.toggle('active', p.id === tabId);
+        });
+    }
+
+    function openShortcutModal(shortcut = null) {
+        document.getElementById('upload-status').textContent = 'Taille maximale recommandée : 2 Mo.';
+        document.getElementById('upload-status').className = 'status-text';
+        document.getElementById('favicon-status').textContent = 'Saisissez une URL valide puis cliquez ci-dessus.';
+        document.getElementById('favicon-status').className = 'status-text';
+
+        if (shortcut) {
+            editingShortcutId = shortcut.id;
+            document.getElementById('shortcut-modal-title').textContent = 'Modifier le raccourci';
+            document.getElementById('sc-name').value = shortcut.name;
+            document.getElementById('sc-url').value = shortcut.url;
+            draftIcon = { type: shortcut.iconType, data: shortcut.iconData };
+            document.getElementById('btn-delete-shortcut').style.display = 'inline-flex';
+            switchIconTab(shortcut.iconType === 'image' ? 'tab-upload' : (shortcut.iconType === 'favicon' ? 'tab-favicon' : 'tab-svg'));
+        } else {
+            editingShortcutId = null;
+            document.getElementById('shortcut-modal-title').textContent = 'Nouveau raccourci';
+            document.getElementById('sc-name').value = '';
+            document.getElementById('sc-url').value = '';
+            draftIcon = { type: 'svg', data: 'globe' };
+            document.getElementById('btn-delete-shortcut').style.display = 'none';
+            switchIconTab('tab-svg');
+        }
+
+        renderSvgLibrary();
+        updateIconPreview();
+        closeModal('modal-settings');
+        openModal('modal-shortcut');
+    }
+
+    async function saveShortcut() {
+        const name = document.getElementById('sc-name').value.trim();
+        const url = document.getElementById('sc-url').value.trim();
+
+        if (!name) {
+            showToast('Veuillez saisir un nom pour le raccourci.', 'error');
+            return;
+        }
+        if (!isValidUrl(url)) {
+            showToast('URL invalide (doit commencer par http:// ou https://).', 'error');
+            return;
+        }
+
+        if (editingShortcutId) {
+            const idx = shortcuts.findIndex(s => s.id === editingShortcutId);
+            if (idx !== -1) {
+                const updated = {
+                    ...shortcuts[idx],
+                    name,
+                    url,
+                    iconType: draftIcon.type,
+                    iconData: draftIcon.data
+                };
+                await dbPut('shortcuts', updated);
+                shortcuts[idx] = updated;
+                showToast('Raccourci mis à jour.', 'success');
+            }
+        } else {
+            const created = {
+                id: 'sc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                name,
+                url,
+                iconType: draftIcon.type,
+                iconData: draftIcon.data,
+                order: shortcuts.length
+            };
+            await dbPut('shortcuts', created);
+            shortcuts.push(created);
+            showToast('Raccourci ajouté.', 'success');
+        }
+
+        closeModal('modal-shortcut');
+        renderGrid();
+    }
+
+    async function deleteCurrentShortcut() {
+        if (!editingShortcutId) return;
+        const ok = await showConfirm('Supprimer le raccourci', 'Voulez-vous vraiment supprimer ce raccourci ?');
+        if (!ok) return;
+
+        await dbDelete('shortcuts', editingShortcutId);
+        shortcuts = shortcuts.filter(s => s.id !== editingShortcutId);
+        closeModal('modal-shortcut');
+        renderGrid();
+        showToast('Raccourci supprimé.', 'success');
+    }
+
+    function handleIconFileUpload(file) {
+        const status = document.getElementById('upload-status');
+        if (!file) return;
+
+        const allowed = ['image/png', 'image/svg+xml', 'image/webp', 'image/jpeg'];
+        if (!allowed.includes(file.type)) {
+            status.textContent = 'Format non supporté (PNG, SVG, WebP, JPEG uniquement).';
+            status.className = 'status-text error';
+            return;
+        }
+
+        if (file.size > 2 * 1024 * 1024) {
+            status.textContent = 'Fichier trop volumineux (max 2 Mo).';
+            status.className = 'status-text error';
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            draftIcon = { type: 'image', data: reader.result };
+            updateIconPreview();
+            status.textContent = `Image chargée : ${file.name}`;
+            status.className = 'status-text success';
+        };
+        reader.onerror = () => {
+            status.textContent = 'Erreur lors de la lecture du fichier.';
+            status.className = 'status-text error';
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function fetchFavicon() {
+        const urlVal = document.getElementById('sc-url').value.trim();
+        const status = document.getElementById('favicon-status');
+
+        if (!isValidUrl(urlVal)) {
+            status.textContent = 'Veuillez d’abord saisir une URL HTTP/HTTPS valide.';
+            status.className = 'status-text error';
+            return;
+        }
+
+        let domain = '';
+        try {
+            domain = new URL(urlVal).hostname;
+        } catch {
+            status.textContent = 'Impossible d’extraire le domaine.';
+            status.className = 'status-text error';
+            return;
+        }
+
+        status.textContent = 'Recherche du favicon en cours...';
+        status.className = 'status-text';
+
+        const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+        const testImg = new Image();
+        testImg.crossOrigin = 'anonymous';
+
+        testImg.onload = () => {
+            draftIcon = { type: 'favicon', data: faviconUrl };
+            updateIconPreview();
+            status.textContent = 'Favicon récupéré avec succès.';
+            status.className = 'status-text success';
+        };
+
+        testImg.onerror = () => {
+            status.textContent = 'Échec de récupération du favicon. Utilisez la bibliothèque SVG ou une image locale.';
+            status.className = 'status-text error';
+        };
+
+        testImg.src = faviconUrl;
+    }
+
+    /* ==========================================================================
+       8. SAUVEGARDE & RESTAURATION JSON COMPLÈTE
+       ========================================================================== */
+    function exportJsonBackup() {
+        const payload = {
+            formatId: BACKUP_FORMAT_ID,
+            version: BACKUP_VERSION,
+            exportDate: new Date().toISOString(),
+            settings: {
+                bgMode: settings.bgMode,
+                bgColor: settings.bgColor,
+                bgImage: settings.bgImage,
+                editMode: settings.editMode
+            },
+            shortcuts: shortcuts.map((s, idx) => ({
+                id: s.id,
+                name: s.name,
+                url: s.url,
+                iconType: s.iconType,
+                iconData: s.iconData,
+                order: idx
+            }))
+        };
+
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'launcher_backup.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Sauvegarde exportée (launcher_backup.json).', 'success');
+    }
+
+    async function importJsonBackup(file) {
+        if (!file) return;
+        const reader = new FileReader();
+
+        reader.onload = async () => {
+            try {
+                const data = JSON.parse(reader.result);
+
+                if (!data || data.formatId !== BACKUP_FORMAT_ID || !Array.isArray(data.shortcuts) || !data.settings) {
+                    throw new Error('Format de sauvegarde incompatible.');
+                }
+
+                // Validation minimale des raccourcis
+                for (const sc of data.shortcuts) {
+                    if (typeof sc.name !== 'string' || typeof sc.url !== 'string' || !isValidUrl(sc.url)) {
+                        throw new Error('Un raccourci du fichier est invalide.');
+                    }
+                }
+
+                const ok = await showConfirm(
+                    'Importer la sauvegarde',
+                    `Remplacer la configuration actuelle par ${data.shortcuts.length} raccourci(s) et les réglages du fichier ?`
+                );
+                if (!ok) return;
+
+                await dbClear('shortcuts');
+                await dbClear('settings');
+
+                await dbPut('settings', { key: 'initialized', value: true });
+                const newSettings = {
+                    bgMode: data.settings.bgMode === 'image' ? 'image' : 'color',
+                    bgColor: typeof data.settings.bgColor === 'string' ? data.settings.bgColor : '#050505',
+                    bgImage: typeof data.settings.bgImage === 'string' ? data.settings.bgImage : null,
+                    editMode: Boolean(data.settings.editMode)
+                };
+
+                await dbPut('settings', { key: 'bgMode', value: newSettings.bgMode });
+                await dbPut('settings', { key: 'bgColor', value: newSettings.bgColor });
+                await dbPut('settings', { key: 'bgImage', value: newSettings.bgImage });
+                await dbPut('settings', { key: 'editMode', value: newSettings.editMode });
+
+                for (let i = 0; i < data.shortcuts.length; i++) {
+                    const s = data.shortcuts[i];
+                    await dbPut('shortcuts', {
+                        id: s.id || ('sc_' + Date.now() + '_' + i),
+                        name: s.name,
+                        url: s.url,
+                        iconType: ['svg', 'image', 'favicon'].includes(s.iconType) ? s.iconType : 'svg',
+                        iconData: typeof s.iconData === 'string' ? s.iconData : 'globe',
+                        order: i
+                    });
+                }
+
+                settings = newSettings;
+                shortcuts = await dbGetAll('shortcuts');
+                shortcuts.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+                applyBackground();
+                applyEditModeUI();
+                renderGrid();
+                closeModal('modal-settings');
+                showToast('Sauvegarde restaurée avec succès.', 'success');
+            } catch (err) {
+                showToast('Fichier invalide : ' + err.message, 'error');
+            }
+        };
+
+        reader.onerror = () => showToast('Impossible de lire le fichier JSON.', 'error');
+        reader.readAsText(file);
+    }
+
+    /* ==========================================================================
+       9. ÉCOUTEURS D'ÉVÉNEMENTS
+       ========================================================================== */
+    function bindEvents() {
+        document.getElementById('btn-settings').addEventListener('click', () => openModal('modal-settings'));
+
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => closeModal(btn.dataset.close));
+        });
+
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay && overlay.id !== 'modal-confirm') {
+                    overlay.classList.remove('open');
+                }
+            });
+        });
+
+        document.getElementById('btn-open-add').addEventListener('click', () => openShortcutModal(null));
+
+        document.getElementById('toggle-edit-mode').addEventListener('click', async () => {
+            await saveSetting('editMode', !settings.editMode);
+            applyEditModeUI();
+            showToast(settings.editMode ? 'Mode édition activé' : 'Mode édition désactivé');
+        });
+
+        // Fond d'écran : Couleur
+        const bgColorInput = document.getElementById('bg-color-input');
+        bgColorInput.addEventListener('input', async (e) => {
+            const color = e.target.value;
+            settings.bgMode = 'color';
+            settings.bgColor = color;
+            applyBackground();
+            await saveSetting('bgMode', 'color');
+            await saveSetting('bgColor', color);
+        });
+
+        // Fond d'écran : Image locale
+        document.getElementById('btn-bg-image').addEventListener('click', () => {
+            document.getElementById('bg-image-input').click();
+        });
+
+        document.getElementById('bg-image-input').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async () => {
+                await saveSetting('bgImage', reader.result);
+                await saveSetting('bgMode', 'image');
+                applyBackground();
+                showToast('Fond d’écran appliqué.', 'success');
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // Fond d'écran : Réinitialiser
+        document.getElementById('btn-bg-reset').addEventListener('click', async () => {
+            await saveSetting('bgMode', 'color');
+            await saveSetting('bgColor', '#050505');
+            await saveSetting('bgImage', null);
+            applyBackground();
+            showToast('Fond d’écran réinitialisé.');
+        });
+
+        // Onglets icônes
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchIconTab(btn.dataset.tab));
+        });
+
+        // Upload icône
+        document.getElementById('btn-upload-icon').addEventListener('click', () => {
+            document.getElementById('sc-icon-file').click();
+        });
+        document.getElementById('sc-icon-file').addEventListener('change', (e) => {
+            handleIconFileUpload(e.target.files[0]);
+            e.target.value = '';
+        });
+
+        // Favicon auto
+        document.getElementById('btn-fetch-favicon').addEventListener('click', fetchFavicon);
+
+        // Enregistrer / Supprimer raccourci
+        document.getElementById('btn-save-shortcut').addEventListener('click', saveShortcut);
+        document.getElementById('btn-delete-shortcut').addEventListener('click', deleteCurrentShortcut);
+
+        // Export / Import JSON
+        document.getElementById('btn-export-json').addEventListener('click', exportJsonBackup);
+        document.getElementById('btn-import-json').addEventListener('click', () => {
+            document.getElementById('import-json-input').click();
+        });
+        document.getElementById('import-json-input').addEventListener('change', (e) => {
+            importJsonBackup(e.target.files[0]);
+            e.target.value = '';
+        });
+
+        // Redimensionnement dynamique & orientation
+        let resizeRaf = null;
+        const onResize = () => {
+            cancelAnimationFrame(resizeRaf);
+            resizeRaf = requestAnimationFrame(renderGrid);
+        };
+        window.addEventListener('resize', onResize);
+        window.addEventListener('orientationchange', () => setTimeout(renderGrid, 120));
+    }
+
+    /* ==========================================================================
+       10. DÉMARRAGE
+       ========================================================================== */
+    window.addEventListener('DOMContentLoaded', async () => {
+        bindEvents();
+        try {
+            await initDB();
+            await loadState();
+        } catch (err) {
+            console.error('Erreur IndexedDB:', err);
+            showToast('Erreur d’accès au stockage local.', 'error');
+            shortcuts = DEFAULT_SHORTCUTS.map(s => ({ ...s }));
+            renderGrid();
+        }
+    });
+})();
+</script>
+</body>
+</html>
