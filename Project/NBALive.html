@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NBA Live Scoreboard — Suivi en direct</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Barlow Condensed for crisp sports typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        display: ['Barlow Condensed', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        obsidian: '#000000',
+                        carbon: '#050505',
+                        surface: '#0d0d0f',
+                        surfaceHover: '#16161a',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom base styles & scrollbars */
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: 'Inter', system-ui, sans-serif;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Hide scrollbar for horizontal match ribbon while keeping scrollability */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* Fluid responsive scoreboard sizing (320px -> 4K) */
+        .fluid-logo {
+            width: clamp(5rem, 15vw, 11.5rem);
+            height: clamp(5rem, 15vw, 11.5rem);
+        }
+        .fluid-team-name {
+            font-size: clamp(1.2rem, 3.2vw, 2.4rem);
+        }
+        .fluid-score {
+            font-size: clamp(3.6rem, 10vw, 8.2rem);
+        }
+        .fluid-vs {
+            font-size: clamp(1.75rem, 3.8vw, 3.4rem);
+        }
+        .fluid-status-text {
+            font-size: clamp(0.85rem, 1.4vw, 1.125rem);
+        }
+        .fluid-clock-text {
+            font-size: clamp(0.95rem, 1.6vw, 1.25rem);
+        }
+
+        /* Subtle glowing pulse for live indicator */
+        @keyframes livePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(1.25); }
+        }
+        .animate-live-pulse {
+            animation: livePulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        /* Score bump animation when score changes */
+        @keyframes scorePop {
+            0% { transform: scale(1); color: #ffffff; }
+            40% { transform: scale(1.12); color: #fde047; }
+            100% { transform: scale(1); color: #ffffff; }
+        }
+        .score-pop {
+            animation: scorePop 0.6s ease-out;
+        }
+    </style>
+</head>
+<body class="min-h-[100dvh] flex flex-col bg-obsidian text-white selection:bg-white/20 overflow-x-hidden">
+
+    <!-- Top Header & Controls -->
+    <header class="sticky top-0 z-40 bg-obsidian/85 backdrop-blur-xl border-b border-white/[0.08]">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 min-h-16 py-2 flex items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
+                <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 via-white/10 to-red-600 p-[1px]">
+                    <div class="w-full h-full bg-carbon rounded-[7px] flex items-center justify-center">
+                        <span class="font-display font-extrabold text-sm tracking-tighter text-white">NBA</span>
+                    </div>
+                </div>
+                <div class="flex flex-col leading-none">
+                    <span class="font-display font-bold text-base sm:text-lg tracking-wide uppercase">Live Scoreboard</span>
+                    <span class="hidden sm:inline text-[10px] text-zinc-500 uppercase tracking-widest mt-0.5">Temps réel • ESPN Feed</span>
+                </div>
+            </div>
+
+            <!-- Right Status & Actions -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <!-- Auto-refresh timer -->
+                <div class="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.06] text-[11px] sm:text-xs text-zinc-400">
+                    <span id="connDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                    <span id="refreshStatusText" class="tabular-nums font-medium tracking-wide whitespace-nowrap">LIVE · 15s</span>
+                </div>
+
+                <!-- Manual Refresh Button -->
+                <button id="manualRefreshBtn" onclick="manualRefresh()" title="Actualiser maintenant" aria-label="Actualiser maintenant" class="p-2.5 rounded-full bg-white/[0.04] border border-white/10 text-zinc-300 hover:text-white hover:bg-white/10 active:scale-95 transition-all">
+                    <svg id="refreshIcon" class="w-4 h-4 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Match Selector Ribbon -->
+        <div class="border-t border-white/[0.05] bg-carbon/60">
+            <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 overflow-x-auto no-scrollbar">
+                <div id="gamesRibbon" class="flex items-center justify-center flex-nowrap gap-2 sm:gap-2.5 mx-auto w-max min-w-full pb-0.5">
+                    <!-- Skeleton loaders while fetching -->
+                    <div class="h-14 w-40 sm:w-44 rounded-xl bg-white/[0.04] animate-pulse shrink-0"></div>
+                    <div class="h-14 w-40 sm:w-44 rounded-xl bg-white/[0.04] animate-pulse shrink-0"></div>
+                    <div class="h-14 w-40 sm:w-44 rounded-xl bg-white/[0.04] animate-pulse shrink-0"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Error / Notice Banner -->
+    <div id="noticeBanner" class="hidden max-w-4xl mx-auto w-full px-4 sm:px-6 mt-4">
+        <div class="rounded-2xl bg-amber-500/10 border border-amber-500/20 px-4 py-3 flex items-center gap-3">
+            <svg class="w-5 h-5 text-amber-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+            </svg>
+            <p id="noticeText" class="text-xs sm:text-sm text-amber-200/90 leading-snug"></p>
+        </div>
+    </div>
+
+    <!-- Main Hero Scoreboard -->
+    <main class="flex-1 flex flex-col items-center justify-center px-3 sm:px-6 py-6 sm:py-10 w-full">
+        <div id="heroContainer" class="w-full max-w-5xl mx-auto">
+            <!-- Loading State -->
+            <div id="loadingState" class="flex flex-col items-center justify-center py-24 text-zinc-500 gap-4">
+                <div class="w-10 h-10 border-2 border-white/10 border-t-white rounded-full animate-spin"></div>
+                <p class="text-sm tracking-wide">Chargement des scores NBA...</p>
+            </div>
+
+            <!-- Empty State when no games -->
+            <div id="emptyState" class="hidden flex-col items-center justify-center py-24 text-center gap-3">
+                <p class="font-display font-bold text-2xl sm:text-3xl tracking-wide uppercase text-zinc-300">Aucun match en cours</p>
+                <p class="text-sm text-zinc-500">Aucun match NBA n'est disponible sur le flux pour le moment.</p>
+            </div>
+
+            <!-- Active Scoreboard Content -->
+            <div id="scoreboardContent" class="hidden flex-col items-center w-full">
+
+                <!-- Matchup Arena (Away vs Home) -->
+                <div class="w-full grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-6 sm:gap-4 md:gap-6 lg:gap-10">
+
+                    <!-- AWAY TEAM (LEFT) - No background halo or blur -->
+                    <div class="relative flex flex-col items-center text-center min-w-0 order-1">
+                        <!-- Team Logo ABOVE Score -->
+                        <div class="relative z-10 fluid-logo flex items-center justify-center mb-3 sm:mb-4 transition-transform duration-500 hover:scale-105">
+                            <img id="awayLogo" src="" alt="Logo équipe extérieur" class="w-full h-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]" onerror="this.onerror=null;this.src='https://placehold.co/200x200/111111/FFFFFF?text=NBA';">
+                        </div>
+
+                        <!-- City / Team Name & Record -->
+                        <div class="relative z-10 flex flex-col items-center gap-0.5 sm:gap-1 mb-1.5 sm:mb-2 max-w-full px-1">
+                            <span id="awayCity" class="text-[11px] sm:text-xs md:text-sm font-medium uppercase tracking-[0.18em] text-zinc-400 truncate max-w-full"></span>
+                            <h2 id="awayName" class="font-display font-extrabold fluid-team-name uppercase tracking-wide text-white leading-none truncate max-w-full"></h2>
+                            <span id="awayRecord" class="text-[11px] sm:text-xs text-zinc-500 tabular-nums mt-0.5"></span>
+                        </div>
+
+                        <!-- Giant Score -->
+                        <div id="awayScore" class="relative z-10 font-display font-extrabold fluid-score leading-none tracking-tight tabular-nums text-white drop-shadow-2xl select-none">
+                            0
+                        </div>
+                    </div>
+
+                    <!-- Center Column: VS (slightly nudged up) + Status / Quarter / Clock directly below -->
+                    <div class="order-2 flex flex-col items-center justify-center gap-3 sm:gap-4 px-2 sm:px-3 md:px-4 -mt-0 sm:-mt-6">
+                        <div class="flex items-center justify-center gap-4 w-full max-w-[200px] sm:max-w-none sm:flex-col sm:gap-3">
+                            <div class="h-px flex-1 bg-white/10 sm:hidden"></div>
+                            <span class="font-display font-extrabold fluid-vs tracking-[0.18em] text-zinc-400 uppercase leading-none select-none">VS</span>
+                            <div class="h-px flex-1 bg-white/10 sm:hidden"></div>
+                        </div>
+
+                        <!-- Status Badge (EN DIRECT / MI-TEMPS / TERMINÉ / À VENIR + Quarter + Clock) -->
+                        <div class="flex flex-col items-center gap-1.5 text-center">
+                            <div id="heroStatusBadge" class="inline-flex items-center justify-center gap-2 sm:gap-2.5 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full bg-white/[0.07] border border-white/15 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.45)] whitespace-nowrap">
+                                <span id="heroStatusDot" class="w-2.5 h-2.5 rounded-full bg-red-500 animate-live-pulse shrink-0 hidden"></span>
+                                <span id="heroStatusLabel" class="font-display font-bold fluid-status-text tracking-widest uppercase text-white leading-none">EN DIRECT</span>
+                                <span id="heroClockDivider" class="text-zinc-500 font-bold hidden">•</span>
+                                <span id="heroClock" class="font-display font-extrabold fluid-clock-text tracking-wider text-zinc-100 tabular-nums leading-none hidden"></span>
+                            </div>
+                            <p id="heroSubStatus" class="text-[11px] sm:text-xs text-zinc-500 tracking-wide leading-tight max-w-[210px]"></p>
+                        </div>
+                    </div>
+
+                    <!-- HOME TEAM (RIGHT) - No background halo or blur -->
+                    <div class="relative flex flex-col items-center text-center min-w-0 order-3">
+                        <!-- Team Logo ABOVE Score -->
+                        <div class="relative z-10 fluid-logo flex items-center justify-center mb-3 sm:mb-4 transition-transform duration-500 hover:scale-105">
+                            <img id="homeLogo" src="" alt="Logo équipe domicile" class="w-full h-full object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]" onerror="this.onerror=null;this.src='https://placehold.co/200x200/111111/FFFFFF?text=NBA';">
+                        </div>
+
+                        <!-- City / Team Name & Record -->
+                        <div class="relative z-10 flex flex-col items-center gap-0.5 sm:gap-1 mb-1.5 sm:mb-2 max-w-full px-1">
+                            <span id="homeCity" class="text-[11px] sm:text-xs md:text-sm font-medium uppercase tracking-[0.18em] text-zinc-400 truncate max-w-full"></span>
+                            <h2 id="homeName" class="font-display font-extrabold fluid-team-name uppercase tracking-wide text-white leading-none truncate max-w-full"></h2>
+                            <span id="homeRecord" class="text-[11px] sm:text-xs text-zinc-500 tabular-nums mt-0.5"></span>
+                        </div>
+
+                        <!-- Giant Score -->
+                        <div id="homeScore" class="relative z-10 font-display font-extrabold fluid-score leading-none tracking-tight tabular-nums text-white drop-shadow-2xl select-none">
+                            0
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Linescores Table (Quarter by Quarter) -->
+                <div id="linescoresCard" class="w-full max-w-2xl mt-10 sm:mt-14 md:mt-16 rounded-2xl bg-surface/90 border border-white/[0.08] overflow-hidden backdrop-blur-md shadow-2xl">
+                    <div class="overflow-x-auto no-scrollbar">
+                        <table class="w-full min-w-[300px] text-center border-collapse">
+                            <thead>
+                                <tr id="linescoresHeader" class="border-b border-white/[0.06] text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-zinc-500">
+                                    <th class="py-3 px-3 sm:px-4 text-left">Équipe</th>
+                                    <th class="py-3 px-2 sm:px-3">Q1</th>
+                                    <th class="py-3 px-2 sm:px-3">Q2</th>
+                                    <th class="py-3 px-2 sm:px-3">Q3</th>
+                                    <th class="py-3 px-2 sm:px-3">Q4</th>
+                                    <th class="py-3 px-3 sm:px-4 text-white">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="linescoresBody" class="divide-y divide-white/[0.04] text-xs sm:text-sm md:text-base font-medium tabular-nums">
+                                <!-- Filled dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Venue & Last Updated Footer Metadata -->
+                <div class="mt-5 sm:mt-6 flex flex-wrap items-center justify-center gap-x-3 sm:gap-x-4 gap-y-1 text-[11px] sm:text-xs text-zinc-500 text-center px-2">
+                    <div id="heroVenue" class="flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-zinc-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        <span id="heroVenueText">—</span>
+                    </div>
+                    <span class="hidden sm:inline text-zinc-700">•</span>
+                    <span id="lastUpdatedText">Dernière mise à jour : —</span>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        // ============================================================
+        // CONFIGURATION & STATE
+        // ============================================================
+        const ESPN_API_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
+        const LIVE_INTERVAL_SEC = 15;
+        const IDLE_INTERVAL_SEC = 60;
+        const BACKOFF_STEPS = [30, 60, 120, 300];
+
+        let state = {
+            games: [],
+            selectedGameId: null,
+            previousScores: {},
+            isPaused: false,
+            isFetching: false,
+            currentIntervalSec: LIVE_INTERVAL_SEC,
+            backoffLevel: 0,
+            countdown: LIVE_INTERVAL_SEC,
+            refreshTimer: null,
+            lastUpdated: null
+        };
+
+        // ============================================================
+        // FRENCH FORMATTING HELPERS
+        // ============================================================
+        function getFrenchStatus(game) {
+            const st = game.status;
+            const detailLower = (st.detail || '').toLowerCase();
+
+            if (st.state === 'in') {
+                if (detailLower.includes('halftime')) {
+                    return { badge: 'MI-TEMPS', clock: '', isLive: true, sub: 'Pause avant la seconde mi-temps' };
+                }
+                if (detailLower.includes('end of')) {
+                    return { badge: `FIN Q${st.period}`, clock: '', isLive: true, sub: 'En attente du quart-temps suivant' };
+                }
+                const periodLabel = st.period > 4 ? `OT${st.period > 5 ? ' ' + (st.period - 4) : ''}` : `Q${st.period}`;
+                return {
+                    badge: 'EN DIRECT',
+                    clock: `${periodLabel} • ${st.displayClock || '00:00'}`,
+                    isLive: true,
+                    sub: st.period > 4 ? 'Prolongation en cours' : `${st.period}${st.period === 1 ? 'er' : 'e'} quart-temps`
+                };
+            }
+
+            if (st.state === 'post') {
+                const isOT = st.period > 4;
+                return {
+                    badge: isOT ? `TERMINÉ (OT${st.period > 5 ? ' ' + (st.period - 4) : ''})` : 'TERMINÉ',
+                    clock: '',
+                    isLive: false,
+                    sub: 'Score final officiel'
+                };
+            }
+
+            const gameDate = new Date(game.date);
+            const timeStr = isNaN(gameDate.getTime())
+                ? ''
+                : gameDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            const dateStr = isNaN(gameDate.getTime())
+                ? ''
+                : gameDate.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+
+            return {
+                badge: 'À VENIR',
+                clock: timeStr,
+                isLive: false,
+                sub: dateStr ? `Coup d'envoi le ${dateStr} à ${timeStr}` : 'Match programmé'
+            };
+        }
+
+        // ============================================================
+        // DATA FETCHING (ESPN PUBLIC API)
+        // ============================================================
+        function parseEspnData(data) {
+            const events = data?.events || [];
+            return events.map(ev => {
+                const comp = ev.competitions?.[0] || {};
+                const competitors = comp.competitors || [];
+                const homeComp = competitors.find(c => c.homeAway === 'home') || competitors[0] || {};
+                const awayComp = competitors.find(c => c.homeAway === 'away') || competitors[1] || {};
+
+                const mapTeam = (c) => {
+                    const t = c.team || {};
+                    const record = c.records?.[0]?.summary || '';
+                    const linescores = (c.linescores || []).map(ls => Number(ls.value ?? ls.displayValue ?? 0));
+                    return {
+                        id: t.id || c.id || Math.random().toString(),
+                        abbreviation: t.abbreviation || 'NBA',
+                        city: t.location || t.shortDisplayName || '',
+                        name: t.name || t.displayName || 'Équipe',
+                        record: record,
+                        score: Number(c.score ?? 0),
+                        logo: t.logo || (t.logos?.[0]?.href) || `https://placehold.co/200x200/111111/FFFFFF?text=${t.abbreviation || 'NBA'}`,
+                        linescores: linescores
+                    };
+                };
+
+                const venueObj = comp.venue || {};
+                const venueCity = venueObj.address?.city ? ` — ${venueObj.address.city}` : '';
+                const venueText = venueObj.fullName ? `${venueObj.fullName}${venueCity}` : 'Salle non communiquée';
+
+                return {
+                    id: ev.id,
+                    date: ev.date,
+                    status: {
+                        state: ev.status?.type?.state || 'pre',
+                        period: ev.status?.period || 0,
+                        displayClock: ev.status?.displayClock || '',
+                        detail: ev.status?.type?.shortDetail || ev.status?.type?.detail || ''
+                    },
+                    venue: venueText,
+                    away: mapTeam(awayComp),
+                    home: mapTeam(homeComp)
+                };
+            });
+        }
+
+        function sortGamesByPriority(games) {
+            const rank = { in: 0, pre: 1, post: 2 };
+            return [...games].sort((a, b) => {
+                const rA = rank[a.status.state] ?? 3;
+                const rB = rank[b.status.state] ?? 3;
+                if (rA !== rB) return rA - rB;
+                return new Date(a.date) - new Date(b.date);
+            });
+        }
+
+        async function fetchScores() {
+            if (state.isFetching) return;
+            state.isFetching = true;
+
+            const icon = document.getElementById('refreshIcon');
+            if (icon) icon.classList.add('rotate-180');
+
+            try {
+                const response = await fetch(ESPN_API_URL, { cache: 'no-store' });
+                if (response.status === 429 || response.status >= 500) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                const parsed = sortGamesByPriority(parseEspnData(data));
+
+                state.backoffLevel = 0;
+
+                if (parsed.length === 0) {
+                    hideNotice();
+                    state.games = [];
+                    state.currentIntervalSec = IDLE_INTERVAL_SEC;
+                    updateConnStatus('idle');
+                    renderUI();
+                    return;
+                }
+
+                hideNotice();
+                state.games = parsed;
+                state.lastUpdated = new Date();
+
+                const hasLiveGame = state.games.some(g => g.status.state === 'in');
+                state.currentIntervalSec = hasLiveGame ? LIVE_INTERVAL_SEC : IDLE_INTERVAL_SEC;
+                updateConnStatus(hasLiveGame ? 'live' : 'idle');
+
+                if (!state.selectedGameId || !state.games.some(g => g.id === state.selectedGameId)) {
+                    state.selectedGameId = state.games[0].id;
+                }
+
+                renderUI();
+            } catch (err) {
+                console.warn('Erreur API ESPN:', err);
+                state.backoffLevel = Math.min(state.backoffLevel + 1, BACKOFF_STEPS.length);
+                const backoffSec = BACKOFF_STEPS[state.backoffLevel - 1];
+                state.currentIntervalSec = backoffSec;
+                updateConnStatus('backoff');
+
+                showNotice(`Erreur réseau ou limitation API (${err.message}). Nouvel essai dans ${backoffSec}s.`);
+                if (state.games.length === 0) {
+                    renderUI();
+                }
+            } finally {
+                state.isFetching = false;
+                resetTimer();
+                setTimeout(() => {
+                    if (icon) icon.classList.remove('rotate-180');
+                }, 400);
+            }
+        }
+
+        // ============================================================
+        // RENDERING LOGIC
+        // ============================================================
+        function renderUI() {
+            const loadingState = document.getElementById('loadingState');
+            const emptyState = document.getElementById('emptyState');
+            const scoreboardContent = document.getElementById('scoreboardContent');
+            const ribbon = document.getElementById('gamesRibbon');
+
+            if (state.games.length === 0) {
+                loadingState.classList.add('hidden');
+                scoreboardContent.classList.add('hidden');
+                scoreboardContent.classList.remove('flex');
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+                ribbon.innerHTML = `<span class="text-xs text-zinc-500 py-2">Aucun match en cours</span>`;
+                return;
+            }
+
+            loadingState.classList.add('hidden');
+            emptyState.classList.add('hidden');
+            emptyState.classList.remove('flex');
+            scoreboardContent.classList.remove('hidden');
+            scoreboardContent.classList.add('flex');
+
+            renderRibbon();
+            const selected = state.games.find(g => g.id === state.selectedGameId) || state.games[0];
+            renderHero(selected);
+        }
+
+        function renderRibbon() {
+            const ribbon = document.getElementById('gamesRibbon');
+            ribbon.innerHTML = state.games.map(g => {
+                const isSelected = g.id === state.selectedGameId;
+                const st = getFrenchStatus(g);
+                const awayWin = g.status.state === 'post' && g.away.score > g.home.score;
+                const homeWin = g.status.state === 'post' && g.home.score > g.away.score;
+
+                const statusPill = st.isLive
+                    ? `<span class="flex items-center gap-1 text-[10px] font-bold text-red-400 tracking-wider uppercase"><span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-live-pulse"></span>${st.clock || st.badge}</span>`
+                    : `<span class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">${st.badge}</span>`;
+
+                return `
+                    <button onclick="selectGame('${g.id}')" class="shrink-0 min-w-[168px] text-left rounded-xl px-3 py-2 border transition-all duration-200 ${
+                        isSelected
+                            ? 'bg-white/[0.11] border-white/25 shadow-[0_0_20px_rgba(255,255,255,0.06)]'
+                            : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.07] hover:border-white/15'
+                    }">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            ${statusPill}
+                        </div>
+                        <div class="flex items-center justify-between text-xs mb-0.5">
+                            <div class="flex items-center gap-1.5">
+                                <img src="${g.away.logo}" alt="${g.away.abbreviation}" class="w-4 h-4 object-contain" onerror="this.style.display='none'">
+                                <span class="font-semibold ${awayWin ? 'text-white' : 'text-zinc-300'}">${g.away.abbreviation}</span>
+                            </div>
+                            <span class="font-display font-bold text-sm tabular-nums ${g.status.state === 'pre' ? 'text-zinc-600' : (awayWin ? 'text-white' : 'text-zinc-300')}">${g.status.state === 'pre' ? '-' : g.away.score}</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center gap-1.5">
+                                <img src="${g.home.logo}" alt="${g.home.abbreviation}" class="w-4 h-4 object-contain" onerror="this.style.display='none'">
+                                <span class="font-semibold ${homeWin ? 'text-white' : 'text-zinc-300'}">${g.home.abbreviation}</span>
+                            </div>
+                            <span class="font-display font-bold text-sm tabular-nums ${g.status.state === 'pre' ? 'text-zinc-600' : (homeWin ? 'text-white' : 'text-zinc-300')}">${g.status.state === 'pre' ? '-' : g.home.score}</span>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderHero(game) {
+            const st = getFrenchStatus(game);
+
+            // Status Badge
+            const dot = document.getElementById('heroStatusDot');
+            const label = document.getElementById('heroStatusLabel');
+            const divider = document.getElementById('heroClockDivider');
+            const clock = document.getElementById('heroClock');
+            const sub = document.getElementById('heroSubStatus');
+
+            label.textContent = st.badge;
+            sub.textContent = st.sub;
+
+            if (st.isLive) {
+                dot.classList.remove('hidden');
+            } else {
+                dot.classList.add('hidden');
+            }
+
+            if (st.clock) {
+                divider.classList.remove('hidden');
+                clock.classList.remove('hidden');
+                clock.textContent = st.clock;
+            } else {
+                divider.classList.add('hidden');
+                clock.classList.add('hidden');
+            }
+
+            // Away Team
+            document.getElementById('awayLogo').src = game.away.logo;
+            document.getElementById('awayCity').textContent = game.away.city;
+            document.getElementById('awayName').textContent = game.away.name;
+            document.getElementById('awayRecord').textContent = game.away.record ? `Bilan : ${game.away.record}` : '';
+
+            // Home Team
+            document.getElementById('homeLogo').src = game.home.logo;
+            document.getElementById('homeCity').textContent = game.home.city;
+            document.getElementById('homeName').textContent = game.home.name;
+            document.getElementById('homeRecord').textContent = game.home.record ? `Bilan : ${game.home.record}` : '';
+
+            // Scores with pop animation on change
+            const awayScoreEl = document.getElementById('awayScore');
+            const homeScoreEl = document.getElementById('homeScore');
+            const prev = state.previousScores[game.id];
+
+            awayScoreEl.textContent = game.status.state === 'pre' ? '—' : game.away.score;
+            homeScoreEl.textContent = game.status.state === 'pre' ? '—' : game.home.score;
+
+            if (prev && game.status.state !== 'pre') {
+                if (game.away.score > prev.away) {
+                    awayScoreEl.classList.remove('score-pop');
+                    void awayScoreEl.offsetWidth;
+                    awayScoreEl.classList.add('score-pop');
+                }
+                if (game.home.score > prev.home) {
+                    homeScoreEl.classList.remove('score-pop');
+                    void homeScoreEl.offsetWidth;
+                    homeScoreEl.classList.add('score-pop');
+                }
+            }
+            state.previousScores[game.id] = { away: game.away.score, home: game.home.score };
+
+            renderLinescores(game);
+
+            document.getElementById('heroVenueText').textContent = game.venue;
+            if (state.lastUpdated) {
+                const t = state.lastUpdated.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                document.getElementById('lastUpdatedText').textContent = `Dernière mise à jour : ${t}`;
+            }
+        }
+
+        function renderLinescores(game) {
+            const headerRow = document.getElementById('linescoresHeader');
+            const body = document.getElementById('linescoresBody');
+            const maxQuarters = Math.max(4, game.away.linescores.length, game.home.linescores.length);
+
+            let thHtml = `<th class="py-3 px-4 text-left">Équipe</th>`;
+            for (let i = 1; i <= maxQuarters; i++) {
+                const label = i <= 4 ? `Q${i}` : (i === 5 ? 'OT' : `OT${i - 4}`);
+                thHtml += `<th class="py-3 px-2.5 sm:px-3">${label}</th>`;
+            }
+            thHtml += `<th class="py-3 px-4 text-white">Total</th>`;
+            headerRow.innerHTML = thHtml;
+
+            const buildRow = (team) => {
+                let cells = `
+                    <td class="py-3 px-4 text-left flex items-center gap-2.5">
+                        <img src="${team.logo}" alt="${team.abbreviation}" class="w-5 h-5 object-contain shrink-0" onerror="this.style.display='none'">
+                        <span class="font-bold text-white">${team.abbreviation}</span>
+                    </td>
+                `;
+                for (let i = 0; i < maxQuarters; i++) {
+                    const val = team.linescores[i];
+                    cells += `<td class="py-3 px-2.5 sm:px-3 text-zinc-400">${val !== undefined ? val : '-'}</td>`;
+                }
+                cells += `<td class="py-3 px-4 font-display font-bold text-lg text-white">${game.status.state === 'pre' ? '-' : team.score}</td>`;
+                return `<tr>${cells}</tr>`;
+            };
+
+            body.innerHTML = buildRow(game.away) + buildRow(game.home);
+        }
+
+        // ============================================================
+        // INTERACTIONS & TIMERS
+        // ============================================================
+        function selectGame(id) {
+            state.selectedGameId = id;
+            renderUI();
+        }
+
+        function manualRefresh() {
+            state.backoffLevel = 0;
+            fetchScores();
+        }
+
+        function resetTimer() {
+            state.countdown = state.currentIntervalSec;
+            updateCountdownUI();
+        }
+
+        function startRefreshTimer() {
+            if (state.refreshTimer) clearInterval(state.refreshTimer);
+            state.refreshTimer = setInterval(() => {
+                if (state.isPaused || state.isFetching) return;
+                if (state.countdown <= 1) {
+                    fetchScores();
+                } else {
+                    state.countdown--;
+                    updateCountdownUI();
+                }
+            }, 1000);
+        }
+
+        function updateCountdownUI() {
+            const el = document.getElementById('refreshStatusText');
+            if (!el) return;
+            if (state.isPaused) {
+                el.textContent = 'PAUSE';
+                return;
+            }
+            if (state.backoffLevel > 0) {
+                el.textContent = `BACKOFF · ${state.countdown}s`;
+                return;
+            }
+            const hasLiveGame = state.games.some(g => g.status.state === 'in');
+            const modeLabel = hasLiveGame ? 'LIVE' : 'VEILLE';
+            el.textContent = `${modeLabel} · ${state.countdown}s`;
+        }
+
+        function updateConnStatus(mode) {
+            const dot = document.getElementById('connDot');
+            if (!dot) return;
+            if (mode === 'live') {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 animate-live-pulse';
+            } else if (mode === 'idle') {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+            } else if (mode === 'paused') {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+            } else if (mode === 'backoff') {
+                dot.className = 'w-1.5 h-1.5 rounded-full bg-red-500';
+            }
+        }
+
+        function showNotice(text) {
+            const banner = document.getElementById('noticeBanner');
+            document.getElementById('noticeText').textContent = text;
+            banner.classList.remove('hidden');
+        }
+
+        function hideNotice() {
+            document.getElementById('noticeBanner').classList.add('hidden');
+        }
+
+        // ============================================================
+        // INIT & VISIBILITY HANDLING
+        // ============================================================
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                state.isPaused = true;
+                updateConnStatus('paused');
+                updateCountdownUI();
+            } else {
+                state.isPaused = false;
+                updateCountdownUI();
+                fetchScores();
+            }
+        });
+
+        window.addEventListener('load', () => {
+            fetchScores();
+            startRefreshTimer();
+        });
+    </script>
+</body>
+</html>
